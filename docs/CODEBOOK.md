@@ -2276,6 +2276,39 @@ nothing the deployed server would reject, names the parameters in the
 description the model reads, and hands the model's arguments to the
 server without eating one.
 
+### 3.22 An answer that cannot change is not asked for twice
+
+**X-32 — A 4xx from the engine is an answer, and the bot pays for it once.** `AUTO`
+
+The bot asks the engine for its tool list before every turn. Some
+engines do not serve that endpoint at all, and they say so with a 404.
+
+A 404 is an ANSWER: the engine is there, and it does not serve
+/tools. The bot used to treat it like a failure -- three attempts with
+1s/2s/4s backoff -- so the engine was asked three times per turn for
+an answer that cannot change, and the user waited seven seconds for
+it. Measured on the production host, 2026-12-02: every turn carried
+the same three lines in the log.
+
+The fix has two halves, and the second one is the one that matters:
+the 404 is asked once, AND the engine that answered it is remembered,
+so the next turn does not ask at all. The memory is per engine -- an
+engine that moves is a different origin, and a different origin is
+asked again, because the operator runs one engine at a time and keeps
+the other standing by.
+
+What must NOT change: a DEAD engine is still retried. llama-server may
+take a few seconds to bind /tools after `docker compose up`, and a
+transport failure is not an answer. And the bot's own tools still reach
+the model when the engine has none -- the engine's list is optional,
+the bot's is not.
+
+Checked by `tests/test_engine_tools_probe.py` (5): the not-found
+answer is asked once and never slept on; the next turn does not ask at
+all; a dead engine is still retried with the cold-start backoff; the
+bot's own tools still reach the model; and an engine that moves is
+asked again.
+
 ---
 
 ## 4. Rules for the reviewer and the harness
@@ -2485,6 +2518,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_sandbox_contract.py` | 21 | The bot's claims about the sandbox match the sandbox we run |
 | `test_donsetch_contract.py` | 10 | The bot's claims about donsetch match the donsetch we pin -- and the model is told the handle |
 | `test_web_search_schema.py` | 6 | The schema the model is shown is the server's schema |
+| `test_engine_tools_probe.py` | 5 | A 404 on the engine's /tools is an answer, and the bot pays for it once |
 | `test_engine_failure_message.py` | 9 | What the user reads when the engine could not be reached |
 | `test_no_exception_in_user_copy.py` | 5 | No user-facing message may carry a Python exception |
 | `test_truncation_markers.py` | 7 | A cut says so -- on every path that cuts |
@@ -2530,7 +2564,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_mcp_file_body.py` | 12 | A file the model reads is read whole: the transport does not read the data, the file has the file's budget, and the ledger keeps what the model saw |
 | `test_file_door_route.py` | 19 | The model is told which tool reads a file: the door is named in the system prompt, a door the chat does not have is not named, and the server decides whether a file fits |
 
-196 test files in total; the table above is the ones that guard a rule in
+197 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
 
 **One known deliberate bypass:** the ruff CI job is advisory and does not gate

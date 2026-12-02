@@ -51,7 +51,7 @@ REEXPORTED = {
 # no-op happened: a second binding looks like the original and gets
 # patched, and nothing reads the patch.
 PRIVATE_STATE = {
-    "llm_tools": ["_TOOLS_CACHE"],
+    "llm_tools": ["_TOOLS_CACHE", "_NO_TOOLS_ENDPOINTS"],
     "donsetch": ["_donsetch_session_id", "_donsetch_session_lock"],
 }
 

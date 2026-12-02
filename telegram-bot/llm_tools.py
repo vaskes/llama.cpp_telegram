@@ -13,12 +13,13 @@ fetch_tools_from_llama from there, and tests/test_t39_integration.py
 calls call_llama._bash_command_tool_enabled() directly.
 """
 import asyncio
+from urllib.parse import urlparse, urlunparse
 
 import httpx
 
 import mcp_registry
 from config import DISABLED_TOOLS
-from llm_endpoint import engine_get
+from llm_endpoint import active_url, engine_get
 from logconf import get_logger
 
 log = get_logger(__name__)
@@ -26,6 +27,30 @@ log = get_logger(__name__)
 # The cache this module owns. Used to be config._TOOLS_CACHE, imported
 # into call_llama and read there; nobody outside the function read it.
 _TOOLS_CACHE = None
+
+#: The engines that answered 404 on /tools, by origin.
+#:
+#: A 404 is an ANSWER: the engine is there and does not serve that
+#: endpoint. The retry loop used to treat it as a failure and sleep
+#: 1+2+4 seconds -- seven seconds of the user's wait, on EVERY turn,
+#: for a request whose answer cannot change. Measured on the production
+#: host on 2026-12-02: the engine was asked three times per turn, and
+#: the answer was the same every time.
+#:
+#: The memory is per ENGINE, not global: an engine that moves is a
+#: different origin, and a different origin is asked again.
+_NO_TOOLS_ENDPOINTS: set[str] = set()
+
+
+def _origin(url: str) -> str:
+    """Which engine a URL points at: the scheme and the host, no path.
+
+    The port is part of the host, so two engines on one machine are two
+    origins -- which is the point: the memory says "this engine does
+    not serve /tools", not "no engine serves /tools".
+    """
+    parsed = urlparse(url or "")
+    return urlunparse((parsed.scheme, parsed.netloc, "", "", "", ""))
 
 
 def _bash_command_tool_enabled() -> bool:
@@ -82,10 +107,21 @@ async def fetch_tools_from_llama():
     Cold-start retry: llama-server may take a few seconds after `docker
     compose up` to bind the /tools endpoint. Three attempts with 1s/2s/4s
     backoff before giving up. Caches the result so we only fetch once.
+
+    A 404 is NOT that case. A 404 says the engine does not serve
+    /tools at all, and it says it once: the answer cannot change, so
+    the retry only bought seven seconds of the user's wait on every
+    single turn (measured on production, 2026-12-02). The engine is
+    remembered, and the next turn does not ask it at all.
     """
     global _TOOLS_CACHE
     if _TOOLS_CACHE is not None:
         return _TOOLS_CACHE
+    engine = _origin(active_url())
+    if engine and engine in _NO_TOOLS_ENDPOINTS:
+        log.info(f"[tools] {engine} does not serve /tools (already known) "
+                 "-- the bot's own tools are the list")
+        return []
     last_err = None
     for attempt, backoff in enumerate((1.0, 2.0, 4.0), start=1):
         try:
@@ -117,6 +153,20 @@ async def fetch_tools_from_llama():
             _TOOLS_CACHE = openai_tools
             log.info(f"[tools] loaded {len(openai_tools)} enabled tools (from {len(all_tools)} total) on attempt {attempt}")
             return openai_tools
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                # The engine answered: it does not serve /tools. Asking
+                # again cannot change the answer, and the backoff was
+                # the user's wait -- seven seconds, every turn.
+                _NO_TOOLS_ENDPOINTS.add(_origin(str(e.request.url)))
+                log.info(f"[tools] {e.request.url} answered 404 -- this "
+                         "engine does not serve /tools; the bot's own "
+                         "tools are the list")
+                return []
+            last_err = e
+            log.info(f"[tools] attempt {attempt}/3 failed: {type(e).__name__}: {e}")
+            if attempt < 3:
+                await asyncio.sleep(backoff)
         except Exception as e:
             last_err = e
             log.info(f"[tools] attempt {attempt}/3 failed: {type(e).__name__}: {e}")

@@ -4,7 +4,7 @@
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/)
 [![Docker Compose: v2](https://img.shields.io/badge/Docker_Compose-v2-2496ED)](https://docs.docker.com/compose/)
 [![Release](https://img.shields.io/github/v/release/vaskes/llama.cpp_telegram?label=release)](../../releases)
-[![Tests: 3363](https://img.shields.io/badge/tests-3363-brightgreen)](tests/)
+[![Tests: 3369](https://img.shields.io/badge/tests-3369-brightgreen)](tests/)
 
 > **Current stable: `v0.36.0-stable`** (2026-12-02, commit `ed25c5b`).
 > Pin to a tag — see the clone command below.
