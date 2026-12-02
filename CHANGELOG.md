@@ -8,14 +8,54 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.35.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.36.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
-**After `v0.34.0-stable`.** The next cycle starts here.
+**After `v0.36.0-stable`.** The next cycle starts here.
+
+## [v0.36.0-stable] — 2026-12-02 — The search tool shows the model what the server can do
+
+**After `v0.35.0-stable`.** The next cycle starts here.
+
+### The search tool shows the model what the server can do
+
+The bot tells the model about `donsetch_web_search` with a schema of
+its own (`telegram-bot/llm_tools.py`), because the bot dispatches that
+tool itself instead of handing the model the engine's definition. That
+schema was two parameters wide -- `query` and `max_results` -- while
+the server has always taken five: `query_variants`, `deadline_ms` and
+`intent` as well.
+
+The cost was not an error. It was a capability nobody could reach: the
+model cannot ask for a technical search in the vertical that has one
+(GitHub, Hacker News, StackExchange, MDN), because it does not know
+the vertical exists, and it cannot re-ask the same question in other
+words when the first wording misses. The server's own contract for
+`intent` sat in the pinned source the whole time.
+
+Now the bot's schema is the server's search parameters, in the server's
+own order, and the description says when to reach for each one.
+
+Checked by `tests/test_web_search_schema.py` (6), against two things:
+the pinned server's own schema, read out of the submodule
+(`donsetch/tests/fixtures/tools_list.json`), and a dated MEASUREMENT
+of the deployed server's schema, taken on the production host on
+2026-12-02 (`tests/fixtures/donsetch_web_search_prod_2026-12-02.json`).
+
+The two are different versions on purpose. The pin says 4.10.2;
+production runs 5.7.7 since 2026-12-02. The bot's schema is accepted by
+both, and the check holds it to both -- a parameter the deployed server
+would reject is a rejected call, not a default.
+
+The pin did not move with this change, and that is a decision rather
+than an omission: the pinned README is where the split-shape knob is
+documented, and the newer README does not mention `text_only` at all,
+so a bump moves the pin, the contract, the documents and a tripwire
+together -- or not at all.
 
 ## [v0.35.0-stable] — 2026-11-02 — The console names the door where the cut happens
 
