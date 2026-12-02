@@ -62,7 +62,14 @@ DISPATCH = re.compile(r'"(?P<tool>web_[a-z_]+)"\s*=>\s*Ok\(', re.MULTILINE)
 #: A version number in a document. Used to catch a second copy of the
 #: pin -- the version lives in the contract, and the documents point at
 #: it.
-VERSION = re.compile(r"\b4\.\d+\.\d+\b")
+#:
+#: The pattern is built from the contract's OWN numbers, so it cannot go
+#: vacuous when the pin moves. A regex written for the version of the
+#: day (`\b4\.\d+\.\d+\b`) stops matching after the bump -- and a
+#: check that matches nothing protects nothing.
+VERSION = re.compile(r"\b(?:%s|%s)\b" % (
+    re.escape(DONSETCH_PINNED_VERSION),
+    re.escape(DONSETCH_MIN_VERSION)))
 
 
 def _git(*args: str, cwd: Path = ROOT) -> str:
@@ -167,23 +174,88 @@ def test_every_tool_the_bot_calls_is_a_tool_the_server_dispatches():
         f"not dispatch them. It dispatches {sorted(server)}.")
 
 
+#: Where the pinned donsetch still states the split-shape knob. The
+#: README used to be one of them, and it stopped being one: 5.x does
+#: not mention `text_only` at all (measured: 0 matches in the pinned
+#: README), so the check follows the server to the two places that do.
+KNOB_SOURCES = ("docs/tools.md", "src/mcp/compat.rs")
+
+
 def test_the_split_shape_knob_is_the_one_the_donsetch_documents():
     """The knob that gives the bot its text result is donsetch's own.
 
-    Read out of the pinned submodule's README, so the constant in the
-    contract cannot drift away from the setting the server knows.
+    Read out of the pinned submodule's own documentation, so the
+    constant in the contract cannot drift away from the setting the
+    server knows.
+
+    The README was where this was read from, and it stopped being the
+    place: the pinned 5.7.7 README does not mention `text_only` at
+    all. The server's TOOL GUIDE states the exact deployment form, and
+    its compat layer states the behaviour that form has to have. A
+    server that moves either of them makes this red, which is the
+    point -- the check follows the source instead of a copy of it.
     """
-    readme = DONSETCH / "README.md"
-    assert readme.is_file(), (
-        "the pinned donsetch has no README.md -- the check has to follow "
-        "the source")
-    assert DONSETCH_SPLIT_SHAPE_ENV in readme.read_text(encoding="utf-8"), (
-        f"{DONSETCH_SPLIT_SHAPE_ENV} is not in the pinned donsetch's "
-        "README: the knob the bot's client depends on is not the knob the "
-        "server documents")
-    assert DONSETCH_SPLIT_SHAPE_VALUE in readme.read_text(encoding="utf-8"), (
-        f"the value {DONSETCH_SPLIT_SHAPE_VALUE!r} is not what the pinned "
-        "donsetch documents for the split shape")
+    for rel in KNOB_SOURCES:
+        path = DONSETCH / rel
+        assert path.is_file(), (
+            f"the pinned donsetch has no {rel} -- the place the "
+            "split-shape knob is documented moved, and this check has "
+            "to follow it")
+    guide = (DONSETCH / "docs" / "tools.md").read_text(encoding="utf-8")
+    form = f"{DONSETCH_SPLIT_SHAPE_ENV}={DONSETCH_SPLIT_SHAPE_VALUE}"
+    assert form in guide, (
+        f"{form} is not in the pinned donsetch's tool guide: the knob "
+        "the bot's client depends on is not the knob the server "
+        "documents")
+    compat = (DONSETCH / "src" / "mcp" / "compat.rs").read_text(
+        encoding="utf-8")
+    assert "mcp.text_only" in compat, (
+        "the pinned donsetch's compat layer does not know the "
+        "`mcp.text_only` setting at all -- the split shape the bot's "
+        "client asks for is not a thing this server has")
+
+
+def test_the_contract_names_the_knob_the_server_can_turn_off():
+    """Not the legacy one -- the legacy one cannot say "false".
+
+    The server has TWO names for this knob, and only one of them can
+    express the value the deployment needs:
+
+      * `DONSETCH_MCP__TEXT_ONLY` -- the config-path form. The server
+        parses every `DONSETCH_<SECTION>__<KEY>` name into a config
+        path (measured in the pinned `src/config.rs`), so this one
+        carries a typed boolean and can be `false`;
+      * `DONSETCH_MCP_TEXT_ONLY` -- the LEGACY form. It is listed in
+        the server's own `LEGACY_VARS`, so the generic path parser
+        skips it, and it is read as a strict opt-in flag (only `1`,
+        `true` and `on` count) that sets `mcp.text_only` to TRUE -- the
+        MCP envelope. `=0` and `=false` are ignored.
+
+    So the legacy name cannot turn the split shape ON. A deployment
+    that spells it that way does not fail loudly: it gets the envelope,
+    and the bot's native client quietly stops reading text.
+
+    The pinned server's own test says it: `src/mcp/compat.rs` asserts
+    that `DONSETCH_MCP__TEXT_ONLY=false` leaves the override unset, so
+    the explicit split shape is allowed.
+    """
+    legacy = "DONSETCH_MCP_TEXT_ONLY"
+    assert DONSETCH_SPLIT_SHAPE_ENV != legacy, (
+        f"the contract names {legacy}, the server's LEGACY knob. It is "
+        "a strict opt-in flag that sets `mcp.text_only` to true -- the "
+        "envelope -- and it ignores `=false`, so it cannot produce the "
+        "split shape the bot's client is written for")
+    config = (DONSETCH / "src" / "config.rs").read_text(encoding="utf-8")
+    assert legacy in config, (
+        f"{legacy} is not in the pinned donsetch's source at all -- the "
+        "legacy name this check warns about is gone, and the contract "
+        "has to be re-read against the server that is there")
+    compat = (DONSETCH / "src" / "mcp" / "compat.rs").read_text(
+        encoding="utf-8")
+    assert f'"{DONSETCH_SPLIT_SHAPE_ENV}"' in compat, (
+        f"the pinned donsetch's own compat layer never mentions "
+        f"{DONSETCH_SPLIT_SHAPE_ENV} -- the canonical form the contract "
+        "names is not the form this server exercises")
 
 
 def test_the_documents_do_not_carry_a_second_version_number():

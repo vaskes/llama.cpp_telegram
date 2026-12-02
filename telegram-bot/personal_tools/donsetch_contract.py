@@ -14,7 +14,7 @@ interesting one:
 Two doors to one server is the "one machine -- one door" question with
 a real answer here, and the answer is written down in
 `docs/TODO.md`: the split shape is a *server-side* knob
-(`mcp.text_only = false`, or its legacy environment form
+(`mcp.text_only = false`, or its environment form
 `DONSETCH_MCP__TEXT_ONLY=false`), so the generic door can have the
 same shape as the native one. Until then the two doors differ in the
 result they return, and the difference is a fact, not a preference.
@@ -61,23 +61,27 @@ DONSETCH_REPO = "dondai44423/donsetch"
 #: the tree and to the version the submodule's own source declares: a bump
 #: of one without the others is a red test, not a quiet drift.
 #
-# v4.10.2 (2026-10-22) is the version the submodule points at: the
-# release that fixed the eight compromised intermediate CA keys (2026-10)
-# and hardened the MCP response mode behind an explicit `mcp.text_only`
-# default.
+# v5.7.7 (2026-12-02) is the version the submodule points at, and it
+# is also the version PRODUCTION runs -- measured on the deployed
+# server's own `tools/list`, 2026-12-02. The pin and the deployment
+# name one server now, so `tests/test_web_search_schema.py` checks the
+# bot's schema against the pinned source AND against the dated
+# measurement of the deployed one -- and the two agree parameter for
+# parameter.
 #
-# PRODUCTION ran this version until 2026-12-02, when the service was
-# upgraded to v5.7.7 (measured: the deployed server's own `tools/list`).
-# The pin still says 4.10.2, deliberately: the bot's web_search schema is
-# a subset of BOTH versions' schemas, and `tests/test_web_search_schema.py`
-# checks it against the pinned source AND against a dated measurement of
-# the deployed one.
+# The bump was not a formality, and it moved four things together:
 #
-# Moving the pin is its own change and it is not a formality: the pinned
-# README is where the split-shape knob is documented (the newer README
-# does not mention `text_only` at all), so the bump moves the pin, the
-# contract, the documents and a tripwire together -- or not at all.
-DONSETCH_PINNED_VERSION = "4.10.2"
+#  * the split-shape knob is no longer in the pinned README -- 5.x does
+#    not mention `text_only` at all -- so the tripwire that proves the
+#    knob is the server's own reads `docs/tools.md` and
+#    `src/mcp/compat.rs` instead;
+#  * the search schema grew: 5.7.7's `web_search` takes EIGHT
+#    parameters, and the bot's own schema now covers all eight, because
+#    a parameter the model cannot see is a capability nobody uses
+#    (CODEBOOK X-31);
+#  * the documents that named the old pin stopped naming a version at
+#    all -- they point here instead.
+DONSETCH_PINNED_VERSION = "5.7.7"
 
 #: The floor. The split shape (a human-readable text result rather than
 #: the `[meta]` envelope) is what the bot's native client is written
@@ -88,6 +92,19 @@ DONSETCH_MIN_VERSION = "4.7.4"
 #: deployment sets. From v4.10 on, `mcp.text_only` defaults to **true**
 #: (the MCP envelope), so the deployment has to say "false" explicitly
 #: -- the knob is still supported, and the changelog says so.
+#:
+#: The DOUBLE underscore is the server's own spelling of the config path
+#: (`mcp` -> `text_only`): that is what the pinned `docs/tools.md`
+#: documents, and it is the form that can turn the split shape ON.
+#:
+#: The single-underscore name is the server's LEGACY one, and it is a
+#: trap: the server reads it as a strict opt-in flag (only `1`, `true`
+#: and `on` count) that sets `mcp.text_only` to **true** -- the envelope.
+#: `=0` and `=false` are ignored, and the legacy form therefore cannot
+#: express "false" at all. A deployment that spells it that way does
+#: not fail loudly; it gets the envelope and the bot's native client
+#: quietly stops reading text. Measured on the pinned 5.7.7 source
+#: (`src/config.rs`, `src/mcp/compat.rs`) and on its own changelog.
 DONSETCH_SPLIT_SHAPE_ENV = "DONSETCH_MCP__TEXT_ONLY"
 DONSETCH_SPLIT_SHAPE_VALUE = "false"
 

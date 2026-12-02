@@ -93,7 +93,7 @@ tests, none of which build a full `call_llama`.
   llm_thinking.py       147  ThinkingThrottle, push_thinking, close_thinking
   llm_toolargs.py       215  ArgsOk, ArgsRejected, _rejection, parse_tool_args
   llm_toolcalls.py      117  NormalizedToolCalls, normalize_tool_calls, reject_unknown_names
-  llm_tools.py          412  _bash_command_tool_enabled, fetch_tools_from_llama, merge_tools, build_tool_defs, file_door_names
+  llm_tools.py          424  _bash_command_tool_enabled, fetch_tools_from_llama, merge_tools, build_tool_defs, file_door_names
   llm_filedoor.py        134  instruction_for, console_name_for
   llm_sendfile.py         85  send_file_tool_def
   llm_delete.py           911  delete_messages_tool_def, turn_context_block, execute_delete_messages, remember_answer, own_ids, authorized_ids, telegram_refusal, requested_ids

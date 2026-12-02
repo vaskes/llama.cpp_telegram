@@ -198,7 +198,7 @@ DONSETCH_WEB_TOOL_DEFS: list = [
         'type': 'function',
         'function': {
             'name': 'donsetch_web_search',
-            'description': 'Web search: aggregated results from 10+ keyless engines (DuckDuckGo, Brave, Startpage, etc.), reranked. Use when the user asks about news, current events, prices, technical docs, anything requiring fresh data. Each result comes back as a compact HANDLE (e.g. S7wfjEZlQ) plus its title, its domain and a snippet. The HANDLE is how you read the page: pass it to donsetch_web_fetch as "@S7wfjEZlQ" (the bare handle works too). Do NOT invent a URL from the title: the paths are unguessable, a guessed URL 404s, and a run of guesses burns the turn. If the first wording misses, send up to two query_variants -- other wordings of the same question, searched in parallel -- and set intent when you know the kind of source you need: code (a library, an API, an error message), news, paper, entity (a person, a product, a place), or web for the general web.',
+            'description': 'Web search: aggregated results from 10+ keyless engines (DuckDuckGo, Brave, Startpage, etc.), reranked. Use when the user asks about news, current events, prices, technical docs, anything requiring fresh data. Each result comes back as a compact HANDLE (e.g. S7wfjEZlQ) plus its title, its domain and a snippet. The HANDLE is how you read the page: pass it to donsetch_web_fetch as "@S7wfjEZlQ" (the bare handle works too). Do NOT invent a URL from the title: the paths are unguessable, a guessed URL 404s, and a run of guesses burns the turn. If the first wording misses, send up to two query_variants -- other wordings of the same question, searched in parallel -- and set intent when you know the kind of source you need: code (a library, an API, an error message), news, paper, entity (a person, a product, a place), image (ranked image URLs -- add contact_sheet for a PNG grid of the top hits), or web for the general web. Set lang when the question is not in English, and read when the snippets are too thin to choose between the results.',
             'parameters': {
                 'type': 'object',
                 'properties': {
@@ -213,8 +213,20 @@ DONSETCH_WEB_TOOL_DEFS: list = [
                     'deadline_ms': {'type': 'integer', 'description': 'Hard time budget in ms for the whole call (500-600000). Per-backend timeouts stay below it; on expiry the server says so instead of hanging. Raise it only for a broad or slow question.'},
                     'intent': {
                         'type': 'string',
-                        'enum': ['auto', 'web', 'code', 'paper', 'news', 'entity'],
-                        'description': 'Which kind of source to search. auto (default) reads the query and picks. code adds GitHub, Hacker News, StackExchange and MDN -- use it for a library, an API, a runtime error. paper adds the academic sources. news adds the news wires and the recent windows. entity adds Wikipedia -- use it for a person, a product, a place. web is the general web only.',
+                        'enum': ['auto', 'web', 'code', 'paper', 'news', 'entity', 'image'],
+                        'description': 'Which kind of source to search. auto (default) reads the query and picks. code adds GitHub, Hacker News, StackExchange and MDN -- use it for a library, an API, a runtime error. paper adds the academic sources. news adds the news wires and the recent windows. entity adds Wikipedia -- use it for a person, a product, a place. image is explicit-only (Bing Images, DuckDuckGo Images, Wikimedia Commons) and returns ranked image URLs -- pair it with contact_sheet for a PNG grid. web is the general web only.',
+                    },
+                    'lang': {
+                        'type': 'string',
+                        'description': "BCP-47 language tag for the answer language (en, uk, ne, pt-BR). A region subtag is the only way to select a market. Use it when the question is not in English; omit it for the English default.",
+                    },
+                    'read': {
+                        'type': 'integer',
+                        'description': "Read the top N results (max 3, default 0) inside the call's deadline: their snippets become the page's own passage for the query, and a follow-up web_fetch of them is served warm. Use it when the snippets are too thin to choose.",
+                    },
+                    'contact_sheet': {
+                        'type': 'boolean',
+                        'description': "With intent=\"image\", fetch the top thumbnails (SSRF-guarded) and return an inline rank-badged 3-column contact-sheet PNG. The picture arrives as a marker (its type and its size), not as something you can look at -- so use it to shortlist candidates, not to judge the picture itself.",
                     },
                 },
                 'required': ['query']

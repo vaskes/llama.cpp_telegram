@@ -27,8 +27,15 @@ The first is a contract that moves with the pin. The second is a
 MEASUREMENT with a date on it -- re-measure it when the deployed
 donsetch is upgraded, or it starts describing a server that is no
 longer there.
+
+Since the pin moved to 5.7.7 the two name the SAME server: the pinned
+source's own schema and the deployed server's measured schema agree
+parameter for parameter. A third check holds them to it -- the version
+the snapshot says it measured has to be the version the tree pins, or
+the snapshot is a dated fact about a server that has been replaced.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -37,6 +44,8 @@ BOT = ROOT / "telegram-bot"
 
 if str(BOT) not in sys.path:
     sys.path.insert(0, str(BOT))
+
+from personal_tools.donsetch_contract import DONSETCH_PINNED_VERSION  # noqa: E402
 
 #: The pinned server's own `tools/list` -- the schema the submodule ships.
 PINNED_SCHEMA = ROOT / "donsetch" / "tests" / "fixtures" / "tools_list.json"
@@ -137,13 +146,13 @@ def test_the_bot_offers_nothing_the_pinned_server_does_not_have():
 
 
 def test_the_bot_offers_nothing_the_deployed_server_would_reject():
-    """The pin and the deployed server are not the same version.
+    """The schema the RUNNING server takes, measured.
 
-    The pin says 4.10.2; production runs 5.7.7 (measured 2026-12-02).
-    The bot's schema has to be accepted by BOTH, so this check is made
-    against the deployed server's own schema: a parameter the deployed
-    server renamed or dropped is a rejected call in production, and the
-    pin would never have said so.
+    The pin and the deployed server are the same version now (5.7.7,
+    measured 2026-12-02), and this check still runs against the
+    deployed server's own schema rather than against the pin: a
+    parameter the deployed server renamed or dropped is a rejected call
+    in production, and the pin would never have said so.
     """
     bot = _bot_search_function()["parameters"]
     prod = _prod_search_schema()
@@ -170,11 +179,45 @@ def test_the_description_names_what_the_model_can_now_ask_for():
     when to reach for them. So the description has to name them.
     """
     description = _bot_search_function()["description"]
-    for name in ("intent", "query_variants"):
+    for name in ("intent", "query_variants", "lang", "read",
+                 "contact_sheet"):
         assert name in description, (
             f"the web_search description never mentions {name}: the "
             "parameter is in the schema, but the model is not told what "
             "it is for, so it never sends one.")
+
+
+#: The version the deployed server named in the snapshot. The
+#: snapshot says which server it measured, in its own `server` field.
+DEPLOYED_VERSION = re.compile(r"DonSeTch\s+(\d+\.\d+\.\d+)")
+
+
+def test_the_deployed_server_is_the_version_we_pin():
+    """The snapshot and the pin have to name the same server.
+
+    The snapshot is a MEASUREMENT with a date on it, and the date is
+    what makes it a fact. But a dated measurement of a server that has
+    since been replaced is a fact about a server that is no longer
+    there -- so the version the snapshot says it measured is checked
+    against the pin.
+
+    This is the check that holds the pin and the deployment together:
+    the tree pins 5.7.7, production runs 5.7.7, and this snapshot is
+    the proof of the second half of that sentence. When the deployment
+    moves, this goes red and the snapshot has to be re-measured.
+    """
+    data = json.loads(PROD_SNAPSHOT.read_text(encoding="utf-8"))
+    m = DEPLOYED_VERSION.search(data.get("server", ""))
+    assert m, (
+        f"the snapshot does not name the version of the server it "
+        f"measured: {data.get('server')!r}. An unnamed measurement is a "
+        "claim with nothing behind it.")
+    deployed = m.group(1)
+    assert deployed == DONSETCH_PINNED_VERSION, (
+        f"the tree pins {DONSETCH_PINNED_VERSION}, and the deployed "
+        f"server the snapshot measured says {deployed}. The snapshot "
+        "has to be re-measured when the deployment moves, or it "
+        "describes a server that is no longer there.")
 
 
 def test_the_arguments_reach_the_server_unchanged():

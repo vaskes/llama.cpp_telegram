@@ -2264,17 +2264,31 @@ moves with the pin. The second has to be re-measured when the deployed
 donsetch is upgraded -- and it says so on its face, because an undated
 measurement is a claim with nothing behind it.
 
-The two are different versions on purpose: the pin says 4.10.2 and
-production runs 5.7.7 (measured 2026-12-02), so the bot's schema has to
-be accepted by both. The pin did not move with that change, and that is
-a decision rather than an omission -- moving it moves the contract, the
-documents and a tripwire together.
+The two are the SAME version now: the pin moved to 5.7.7 on
+2026-12-02, which is also what production runs, and the pinned source's
+own schema and the measured deployed schema agree parameter for
+parameter. The check still reads both, because they are two different
+kinds of evidence -- one is the server's contract, the other is a
+measurement of the server that is running -- and a third check holds
+them to each other: the version the snapshot says it measured has to be
+the version the tree pins, or the snapshot describes a server that is
+no longer there.
 
-Checked by `tests/test_web_search_schema.py` (6): the bot covers every
+The bump was not a formality, and the schema grew with it: 5.7.7's
+`web_search` takes EIGHT parameters. `lang`, `read` and `contact_sheet`
+are new to the bot's schema, and `intent` grew a seventh value,
+`image`. A parameter the model cannot see is a capability nobody uses
+-- the model does not know the vertical exists, so it never asks for it
+-- and a parameter in the schema that the description never names is
+dead weight. So the bot's schema covers all eight, and the description
+names the new ones.
+
+Checked by `tests/test_web_search_schema.py` (7): the bot covers every
 parameter the pinned server declares, offers nothing it does not, offers
-nothing the deployed server would reject, names the parameters in the
-description the model reads, and hands the model's arguments to the
-server without eating one.
+nothing the deployed server would reject, the deployed server is the
+version the tree pins, names the parameters in the description the model
+reads, and hands the model's arguments to the server without eating
+one.
 
 ### 3.22 An answer that cannot change is not asked for twice
 
@@ -2308,6 +2322,50 @@ answer is asked once and never slept on; the next turn does not ask at
 all; a dead engine is still retried with the cold-start backoff; the
 bot's own tools still reach the model; and an engine that moves is
 asked again.
+
+### 3.23 The knob the bot's client depends on is the server's own
+
+**X-33 — The setting the bot's native client depends on is spelled the
+way the server spells it, and the server's legacy spelling of it cannot
+say what we need.** `AUTO`
+
+The bot keeps a hand-written MCP client for donsetch's four web tools
+(`telegram-bot/donsetch.py`) because it wants the server's *split shape*
+-- a human-readable text result instead of the MCP `[meta]` envelope.
+That shape is a server-side setting, and the deployment has to switch
+it on: `DONSETCH_MCP__TEXT_ONLY=false`.
+
+The server has TWO names for that setting, and only one of them can
+express the value the deployment needs.
+
+* `DONSETCH_MCP__TEXT_ONLY` -- the config-path form. The server parses
+  every `DONSETCH_<SECTION>__<KEY>` name into a config path, so this
+  one carries a typed boolean and `false` is a value it can take.
+* `DONSETCH_MCP_TEXT_ONLY` -- the LEGACY form. It is listed in the
+  server's own `LEGACY_VARS`, so the generic path parser skips it, and
+  it is read as a strict opt-in flag (only `1`, `true` and `on` count)
+  that sets `mcp.text_only` to TRUE -- the MCP envelope. `=0` and
+  `=false` are ignored.
+
+So the legacy name cannot turn the split shape ON at all. A deployment
+that spells it that way does not fail loudly: it gets the envelope, and
+the bot's native client quietly stops reading text. The spelling is a
+claim about the server, so it is checked against the server.
+
+And the place where the server states the knob MOVED. 4.x documented it
+in its README; 5.x does not mention `text_only` at all (measured: 0
+matches in the pinned README). A tripwire that read the README would
+not have gone red -- it would have found nothing and passed, which is
+worse. So the check follows the server: the tool guide states the
+deployment form, the compat layer states the behaviour that form has to
+have, and the legacy name is checked against the source that still
+knows it.
+
+Checked by `tests/test_donsetch_contract.py` (11): the contract's
+version is the version the pinned submodule declares, the pin is above
+the floor, the knob the contract names is the form the pinned server's
+own documentation states, and it is not the legacy name that cannot say
+`false`.
 
 ---
 
@@ -2516,8 +2574,8 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_send_file_tool.py` | 22 | A file from the sandbox reaches the chat as a document, with the answer -- and the delivery removes nothing |
 | `test_file_transport.py` | 16 | The file door: the bytes, the digest, the version -- and no way to delete |
 | `test_sandbox_contract.py` | 21 | The bot's claims about the sandbox match the sandbox we run |
-| `test_donsetch_contract.py` | 10 | The bot's claims about donsetch match the donsetch we pin -- and the model is told the handle |
-| `test_web_search_schema.py` | 6 | The schema the model is shown is the server's schema |
+| `test_donsetch_contract.py` | 11 | The bot's claims about donsetch match the donsetch we pin -- and the model is told the handle |
+| `test_web_search_schema.py` | 7 | The schema the model is shown is the server's schema |
 | `test_engine_tools_probe.py` | 5 | A 404 on the engine's /tools is an answer, and the bot pays for it once |
 | `test_engine_failure_message.py` | 9 | What the user reads when the engine could not be reached |
 | `test_no_exception_in_user_copy.py` | 5 | No user-facing message may carry a Python exception |

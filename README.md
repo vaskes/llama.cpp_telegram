@@ -4,7 +4,7 @@
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/)
 [![Docker Compose: v2](https://img.shields.io/badge/Docker_Compose-v2-2496ED)](https://docs.docker.com/compose/)
 [![Release](https://img.shields.io/github/v/release/vaskes/llama.cpp_telegram?label=release)](../../releases)
-[![Tests: 3369](https://img.shields.io/badge/tests-3369-brightgreen)](tests/)
+[![Tests: 3371](https://img.shields.io/badge/tests-3371-brightgreen)](tests/)
 
 > **Current stable: `v0.37.0-stable`** (2026-12-02, commit `e49bdc0`).
 > Pin to a tag — see the clone command below.
@@ -331,9 +331,12 @@ distributor's documentation.
 
 For tool-calling (web search, fetch, crawl, screenshots):
 **[dondai44423/donsetch](https://github.com/dondai44423/donsetch)** —
-Rust MCP server with Playwright headless Chrome; aggregates 6 search engines
-(Bing, DDG, Mojeek, Yahoo, Brave, Google) and bypasses CAPTCHA via real
-browser rendering.
+Rust MCP server that fuses keyless search engines (Bing, DuckDuckGo,
+Yahoo, Brave, Yandex, Google CSE) with the first-party verticals that
+join by answer shape (GitHub, Wikipedia, StackExchange, MDN, crates.io,
+npm, arXiv, OpenAlex, the news wires), routing around the engines that
+cool down. It reads pages as clean markdown, and renders them through a
+Chromium-family browser when a site needs one.
 
 It is pinned here as a git submodule (`donsetch/`), the same way the
 sandbox side-car is pinned: the version the bot is tested against is the
