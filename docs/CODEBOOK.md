@@ -2237,6 +2237,45 @@ carries no notice, and the section does not move from turn to turn. The mutation
 breaking the property has to turn the suite red, and removing the
 tripwire together with the behaviour has to turn it green again.
 
+### 3.21 The schema the model is shown is the server's schema
+
+**X-31 — A tool the model is shown carries the server's own parameters, and a tripwire holds both ends of that claim.** `AUTO`
+
+The bot does not hand the model the engine's definitions for the web
+tools: it defines its own, in `telegram-bot/llm_tools.py`, because the
+bot dispatches them itself. That makes the bot's definition a CLAIM
+about a server it does not own -- and the claim has a hard edge on both
+sides.
+
+* A parameter the server has and the bot does not show is a capability
+  nobody uses. The model does not know the vertical exists, so it never
+  asks for it. `intent` was exactly that: the server could add GitHub to
+  a technical search, and the model had no way to say so.
+* A parameter the bot shows and the server does not take is a REJECTED
+  CALL, not a default. The server's schema says `additionalProperties:
+  false`, so the model's turn is spent on an error and the answer never
+  arrives.
+
+So the check reads the schema out of the pinned server's own source
+(`donsetch/tests/fixtures/tools_list.json`), and against a dated
+MEASUREMENT of the deployed server's schema
+(`tests/fixtures/donsetch_web_search_prod_2026-12-02.json`). The first
+moves with the pin. The second has to be re-measured when the deployed
+donsetch is upgraded -- and it says so on its face, because an undated
+measurement is a claim with nothing behind it.
+
+The two are different versions on purpose: the pin says 4.10.2 and
+production runs 5.7.7 (measured 2026-12-02), so the bot's schema has to
+be accepted by both. The pin did not move with that change, and that is
+a decision rather than an omission -- moving it moves the contract, the
+documents and a tripwire together.
+
+Checked by `tests/test_web_search_schema.py` (6): the bot covers every
+parameter the pinned server declares, offers nothing it does not, offers
+nothing the deployed server would reject, names the parameters in the
+description the model reads, and hands the model's arguments to the
+server without eating one.
+
 ---
 
 ## 4. Rules for the reviewer and the harness
@@ -2445,6 +2484,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_file_transport.py` | 16 | The file door: the bytes, the digest, the version -- and no way to delete |
 | `test_sandbox_contract.py` | 21 | The bot's claims about the sandbox match the sandbox we run |
 | `test_donsetch_contract.py` | 10 | The bot's claims about donsetch match the donsetch we pin -- and the model is told the handle |
+| `test_web_search_schema.py` | 6 | The schema the model is shown is the server's schema |
 | `test_engine_failure_message.py` | 9 | What the user reads when the engine could not be reached |
 | `test_no_exception_in_user_copy.py` | 5 | No user-facing message may carry a Python exception |
 | `test_truncation_markers.py` | 7 | A cut says so -- on every path that cuts |
@@ -2490,7 +2530,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_mcp_file_body.py` | 12 | A file the model reads is read whole: the transport does not read the data, the file has the file's budget, and the ledger keeps what the model saw |
 | `test_file_door_route.py` | 19 | The model is told which tool reads a file: the door is named in the system prompt, a door the chat does not have is not named, and the server decides whether a file fits |
 
-195 test files in total; the table above is the ones that guard a rule in
+196 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
 
 **One known deliberate bypass:** the ruff CI job is advisory and does not gate
