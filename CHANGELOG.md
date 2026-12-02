@@ -8,14 +8,48 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.36.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.37.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.37.0-stable`.** The next cycle starts here.
+
+## [v0.37.0-stable] — 2026-12-02 — A 404 on the engine is an answer, and the bot pays for it once
+
 **After `v0.36.0-stable`.** The next cycle starts here.
+
+### A 404 on the engine is an answer, and the bot pays for it once
+
+The bot asks the engine for its tool list before every turn. The engine
+that answers on the production host does not serve /tools at all, and
+it says so with a 404.
+
+The probe treated that 404 like a failure: three attempts with 1s/2s/4s
+backoff, then "giving up after 3 attempts", then the bot's own list.
+The answer was the same every time, so the cost was pure loss -- seven
+seconds of the USER'S WAIT, on every single turn. Measured on the
+production host, 2026-12-02: every turn carried the same three lines in
+the log, and the turn before the model was called was always seven
+seconds late.
+
+Now the 404 is asked once, and the engine that answered it is
+remembered, so the next turn does not ask at all. The memory is per
+engine: an engine that moves is a different origin, and a different
+origin is asked again.
+
+Two things deliberately did NOT change. A dead engine is still retried
+with the cold-start backoff -- llama-server may take a few seconds to
+bind /tools after `docker compose up`, and a transport failure is not
+an answer. And the bot's own tools still reach the model when the
+engine has none: the engine's list is optional, the bot's is not.
+
+Checked by `tests/test_engine_tools_probe.py` (5), and the mutation
+that breaks the fix is measured red: with the 404 treated as a failure
+again, three of the five go red and the file takes 16.7 s to run
+instead of 1.3 s -- which is the user's wait, in the test suite.
 
 ## [v0.36.0-stable] — 2026-12-02 — The search tool shows the model what the server can do
 
