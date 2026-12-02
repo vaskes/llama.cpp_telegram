@@ -61,10 +61,22 @@ DONSETCH_REPO = "dondai44423/donsetch"
 #: the tree and to the version the submodule's own source declares: a bump
 #: of one without the others is a red test, not a quiet drift.
 #
-# v4.10.2 (2026-10-22) is the version the production service runs: the
-# tag the submodule points at, and the release that fixed the eight
-# compromised intermediate CA keys (2026-10) and hardened the MCP
-# response mode behind an explicit `mcp.text_only` default.
+# v4.10.2 (2026-10-22) is the version the submodule points at: the
+# release that fixed the eight compromised intermediate CA keys (2026-10)
+# and hardened the MCP response mode behind an explicit `mcp.text_only`
+# default.
+#
+# PRODUCTION ran this version until 2026-12-02, when the service was
+# upgraded to v5.7.7 (measured: the deployed server's own `tools/list`).
+# The pin still says 4.10.2, deliberately: the bot's web_search schema is
+# a subset of BOTH versions' schemas, and `tests/test_web_search_schema.py`
+# checks it against the pinned source AND against a dated measurement of
+# the deployed one.
+#
+# Moving the pin is its own change and it is not a formality: the pinned
+# README is where the split-shape knob is documented (the newer README
+# does not mention `text_only` at all), so the bump moves the pin, the
+# contract, the documents and a tripwire together -- or not at all.
 DONSETCH_PINNED_VERSION = "4.10.2"
 
 #: The floor. The split shape (a human-readable text result rather than

@@ -134,17 +134,38 @@ async def fetch_tools_from_llama():
 #: read cannot be checked -- and the version of this text that said
 #: "Returns titles + snippets + URLs" is what cost a production turn
 #: fifteen guessed URLs (2026-10-28).
+#:
+#: The PARAMETERS are a claim of the same kind, and a stricter one: the
+#: server rejects an argument it does not declare (additionalProperties:
+#: false), so a parameter the model sends but the server does not know is
+#: a rejected call. And a parameter the server has and the model cannot
+#: see is a capability nobody ever uses -- the model does not know the
+#: vertical exists, so it never asks for it.
+#: `tests/test_web_search_schema.py` holds both ends of that claim: the
+#: pinned server's own schema, and the deployed server's, measured.
 DONSETCH_WEB_TOOL_DEFS: list = [
     {
         'type': 'function',
         'function': {
             'name': 'donsetch_web_search',
-            'description': 'Web search: aggregated results from 10+ keyless engines (DuckDuckGo, Brave, Startpage, etc.), reranked. Use when the user asks about news, current events, prices, technical docs, anything requiring fresh data. Each result comes back as a compact HANDLE (e.g. S7wfjEZlQ) plus its title, its domain and a snippet. The HANDLE is how you read the page: pass it to donsetch_web_fetch as "@S7wfjEZlQ" (the bare handle works too). Do NOT invent a URL from the title: the paths are unguessable, a guessed URL 404s, and a run of guesses burns the turn.',
+            'description': 'Web search: aggregated results from 10+ keyless engines (DuckDuckGo, Brave, Startpage, etc.), reranked. Use when the user asks about news, current events, prices, technical docs, anything requiring fresh data. Each result comes back as a compact HANDLE (e.g. S7wfjEZlQ) plus its title, its domain and a snippet. The HANDLE is how you read the page: pass it to donsetch_web_fetch as "@S7wfjEZlQ" (the bare handle works too). Do NOT invent a URL from the title: the paths are unguessable, a guessed URL 404s, and a run of guesses burns the turn. If the first wording misses, send up to two query_variants -- other wordings of the same question, searched in parallel -- and set intent when you know the kind of source you need: code (a library, an API, an error message), news, paper, entity (a person, a product, a place), or web for the general web.',
             'parameters': {
                 'type': 'object',
                 'properties': {
                     'query': {'type': 'string', 'description': 'Search query, e.g. "bitcoin price today"'},
+                    'query_variants': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                        'maxItems': 2,
+                        'description': 'Up to two OTHER wordings of the SAME question, searched in parallel and returned as separate result sets. Keep the entities and the hard constraints, change the vocabulary, the terminology or the language. Use it when the question is ambiguous, hard to recall, or phrased in a language the first wording is not. Omit it when one wording is enough.',
+                    },
                     'max_results': {'type': 'integer', 'description': 'Max results to return (default 7, max 12). Use only when default is insufficient.'},
+                    'deadline_ms': {'type': 'integer', 'description': 'Hard time budget in ms for the whole call (500-600000). Per-backend timeouts stay below it; on expiry the server says so instead of hanging. Raise it only for a broad or slow question.'},
+                    'intent': {
+                        'type': 'string',
+                        'enum': ['auto', 'web', 'code', 'paper', 'news', 'entity'],
+                        'description': 'Which kind of source to search. auto (default) reads the query and picks. code adds GitHub, Hacker News, StackExchange and MDN -- use it for a library, an API, a runtime error. paper adds the academic sources. news adds the news wires and the recent windows. entity adds Wikipedia -- use it for a person, a product, a place. web is the general web only.',
+                    },
                 },
                 'required': ['query']
             }
