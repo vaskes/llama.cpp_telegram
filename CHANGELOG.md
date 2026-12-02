@@ -8,14 +8,59 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.37.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.38.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.38.0-stable`.** The next cycle starts here.
+
+## [v0.38.0-stable] — 2026-12-02 — The pin names the server that answers
+
 **After `v0.37.0-stable`.** The next cycle starts here.
+
+### The pin names the server that answers
+
+The submodule that carries the web tools now points at v5.7.7 -- the
+version production has been running since 2026-12-02 (measured: the
+deployed server's own `tools/list`). The pin and the deployment name
+one server, so the bot's `web_search` schema is checked against the
+pinned source AND against the dated measurement of the deployed one,
+and the two agree parameter for parameter.
+
+The bump was not a formality. Four things moved together.
+
+* **The schema.** 5.7.7's `web_search` takes EIGHT parameters. `lang`,
+  `read` and `contact_sheet` are new to the bot's schema, and `intent`
+  grew a seventh value, `image`. A parameter the model cannot see is a
+  capability nobody uses -- the model does not know the vertical
+  exists, so it never asks for it -- so the bot's schema now covers all
+  eight, and the description names the new ones.
+
+* **The knob's home.** 5.x does not mention `text_only` in its README
+  at all, so the tripwire that proves the split-shape knob is the
+  server's own now reads the server's tool guide and its compat layer.
+  The old check would have found nothing and passed, which is worse
+  than red.
+
+* **The legacy spelling.** The server has two names for that knob, and
+  only one of them can say "false": the single-underscore legacy form
+  is a strict opt-in flag that sets `mcp.text_only` to TRUE -- the MCP
+  envelope -- and ignores `=0`. A deployment that spells it that way
+  does not fail loudly: it gets the envelope, and the bot's native
+  client quietly stops reading text. The contract names the
+  config-path form, and a new tripwire holds it to the source that
+  still knows the legacy one.
+
+* **The version regex.** It is built from the contract's own numbers
+  now, so it cannot go vacuous when the pin moves: a regex written for
+  the version of the day stops matching after the bump, and a check
+  that matches nothing protects nothing.
+
+Checked by `tests/test_web_search_schema.py` (7) and
+`tests/test_donsetch_contract.py` (11). CODEBOOK X-31 and X-33 (new).
 
 ## [v0.37.0-stable] — 2026-12-02 — A 404 on the engine is an answer, and the bot pays for it once
 
