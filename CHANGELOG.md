@@ -62,6 +62,15 @@ The bump was not a formality. Four things moved together.
 Checked by `tests/test_web_search_schema.py` (7) and
 `tests/test_donsetch_contract.py` (11). CODEBOOK X-31 and X-33 (new).
 
+The tripwires were mutated, and the mutations were measured red:
+seven mutations, seven caught -- the contract naming the legacy knob,
+the knob's value flipped to the envelope, the schema dropping
+`contact_sheet`, the `intent` enum losing `image`, the prod snapshot
+dated at an older server, the contract naming a stale pin, and the
+knob check pointed back at the README (the check the bump replaced --
+on the new pin it goes red, which is why it had to move to where the
+server states the knob now).
+
 ## [v0.37.0-stable] — 2026-12-02 — A 404 on the engine is an answer, and the bot pays for it once
 
 **After `v0.36.0-stable`.** The next cycle starts here.
