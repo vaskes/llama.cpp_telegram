@@ -252,9 +252,10 @@ The repository builds **one artifact**, and the release carries it:
             ▼
  ┌──────────────────────────────────────────────────────────┐
  │ the host's deploy_bot.sh <tag>                           │
- │   fetch the release's assets → load the image → run it →  │
- │   health endpoint, restart count, smoke test (before      │
- │   and after) → roll back on failure                       │
+ │   fetch the release's assets → check them against the    │
+ │   release's digests → load the image → run it → health   │
+ │   endpoint, restart count, smoke test (before, after)    │
+ │   → roll back on failure                                 │
  └──────────────────────────────────────────────────────────┘
 ```
 

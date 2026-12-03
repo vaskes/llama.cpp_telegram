@@ -1939,6 +1939,21 @@ deploy. It was patched on 2026-10-28: the snapshot reads through the
 WAL, it is one self-contained file, and it is compared with the live
 database.
 
+It was patched again on 2026-12-03, after the CDN under that host was
+measured lying twice: the big asset hung on CONNECT for the full
+300-second timeout, and a download that came back "successfully" was
+TRUNCATED -- 45.4 MB of 55.9 MB, with no error from the client at all.
+The script now gives up on a stalled handshake and on a stalled
+transfer (`--connect-timeout 20 --speed-time 60 --speed-limit 1024`),
+checks that each archive is whole (`gzip -t`), and compares both
+assets' sha256 with the digests the release publishes. All of it
+happens BEFORE the image is loaded and before the container is touched,
+so a bad download aborts a deploy with the running bot still in place.
+Measured the same day, three cases, three right answers: the honest
+files passed; a VALID gzip that was not the release image was caught by
+the digest alone (`gzip -t` passes it); and a truncated download was
+caught by both.
+
 ### 3.16 The engine can move, and the bot follows it without probing
 
 Two engine instances, one GPU pair: only one of them is serving at a

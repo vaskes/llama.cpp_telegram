@@ -17,6 +17,35 @@ this file is the human-readable summary.
 
 **After `v0.39.0-stable`.** The next cycle starts here.
 
+### The deploy checks the assets against the release's digests (host-side)
+
+This one is on the host, in `/opt/telegrambot/deploy_bot.sh`, and not in
+this repository -- the deploy logic does not live here by design
+(CODEBOOK 3.15). It was applied on the host on 2026-12-03, after the
+CDN under that host was measured lying twice: the big asset hung on
+CONNECT for the full 300-second timeout, and a download that came back
+"successfully" turned out to be TRUNCATED -- 45.4 MB of 55.9 MB, with
+no error from the client at all.
+
+The script now:
+
+* gives up on a stalled handshake and on a stalled transfer
+  (`--connect-timeout 20 --speed-time 60 --speed-limit 1024`) instead
+  of hanging five minutes on a socket the operator cannot interrupt;
+* checks that each archive is whole (`gzip -t`);
+* compares both assets' sha256 with the digests the release publishes.
+
+All of it happens BEFORE the image is loaded and before the container
+is touched, so a bad download aborts a deploy with the running bot
+still in place. Measured the same day, three cases, three right
+answers: the honest files passed; a VALID gzip that was not the release
+image was caught by the digest alone (`gzip -t` passes it); and a
+truncated download was caught by both. The patched script then ran a
+full deploy of `v0.39.0-stable` on the host: backup, green baseline,
+both digests matched the release, image loaded, smoke 8/8, and no
+downtime -- the container was not even recreated, because the image was
+the same one it was already running.
+
 ## [v0.39.0-stable] — 2026-12-03 — The schemas the model is shown are the server's
 
 **After `v0.38.0-stable`.** The next cycle starts here.
