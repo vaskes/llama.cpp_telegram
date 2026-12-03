@@ -8,14 +8,71 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.38.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.39.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.39.0-stable`.** The next cycle starts here.
+
+## [v0.39.0-stable] — 2026-12-03 — The schemas the model is shown are the server's
+
 **After `v0.38.0-stable`.** The next cycle starts here.
+
+### The schemas the model is shown are the server's
+
+The tripwire that holds the bot's `web_search` schema against the
+server's checked ONE tool out of four, and the other three stayed
+narrow subsets of the server the whole time:
+
+```
+web_fetch      server 14   bot  2
+web_crawl      server 23   bot  2
+web_screenshot server  4   bot  1
+```
+
+The cost was measured in the chat, by the model, on 2026-12-02: "in my
+schema crawl has two arguments, url and max_pages, so it is a dead end --
+I can only start a new seed". The server's crawl takes `resume` (the
+opaque token a stopped crawl returns), `job` and `handle`, and it
+requires NO url, because a continued crawl does not have one. The bot's
+schema required a url, so the model had no way to send a resume token
+and no way to read a stored job. It was not the model's guess; it was
+our schema.
+
+So all four tools now carry the server's own parameters, and the
+tripwire covers all four.
+
+* **The shapes are compared, unions included.** `url` is a string or an
+  array of up to 12, `links` a boolean or a string, `must_contain` a
+  phrase or up to 8. The engine carries such a union and the model reads
+  it -- measured on the production engine, 2026-12-03: a tool whose one
+  parameter was an `anyOf` came back called with the ARRAY arm -- so
+  the bot's schema declares the union too, and the check compares the
+  unions instead of pretending they do not exist.
+
+* **Every parameter the bot offers now has a description.** A name the
+  model cannot act on is a call it will not make.
+
+* **The crawl no longer REQUIRES a url.** That single word is what made
+  every continuation impossible.
+
+* **The deployed measurement now covers all four tools**
+  (`tests/fixtures/donsetch_web_tools_prod_2026-12-03.json`, measured on
+  the production host), and a check holds it to the pin: the version the
+  snapshot measured has to be the version the tree pins, and the pinned
+  schemas have to be the deployed ones -- so the two ends of the claim
+  cannot describe two different servers while both look right.
+
+The tripwire is renamed `test_web_tools_schema.py`, because it is about
+the tools now: a file named for one tool that checks four is a name that
+says something else than it says.
+
+Checked by `tests/test_web_tools_schema.py` (10). Measured: 3374 tests
+collected, 3354 passed, 20 skipped; the mutations are 9 of 9 caught.
+CODEBOOK X-31.
 
 ## [v0.38.0-stable] — 2026-12-02 — The pin names the server that answers
 
