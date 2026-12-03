@@ -191,7 +191,7 @@ async def fetch_tools_from_llama():
 #: a rejected call. And a parameter the server has and the model cannot
 #: see is a capability nobody ever uses -- the model does not know the
 #: vertical exists, so it never asks for it.
-#: `tests/test_web_search_schema.py` holds both ends of that claim: the
+#: `tests/test_web_tools_schema.py` holds both ends of that claim: the
 #: pinned server's own schema, and the deployed server's, measured.
 DONSETCH_WEB_TOOL_DEFS: list = [
     {
@@ -237,12 +237,45 @@ DONSETCH_WEB_TOOL_DEFS: list = [
         'type': 'function',
         'function': {
             'name': 'donsetch_web_fetch',
-            'description': 'Read one page as clean markdown. Use after web_search to read a specific page. The "url" argument takes the HANDLE the search returned (with or without a leading @) or an http(s) URL; prefer the handle, it is the exact page the search found. Returns title, body text, and source URL.',
+            'description': 'Read one page (or up to 12 at once) as clean markdown. Use after web_search to read a specific page. The "url" argument takes the HANDLE the search returned (with or without a leading @) or an http(s) URL; prefer the handle, it is the exact page the search found. Returns title, body text, and source URL. The VIEWS are the cheap way to read: must_contain (is this phrase there?), focus (the passages that answer this question), toc (the outline), section (one part of it), since_last (what changed since my last read). A cut-off answer ends with next_offset -- send it back as offset to continue the same read. Omit the views when you want the whole page.',
             'parameters': {
                 'type': 'object',
                 'properties': {
-                    'url': {'type': 'string', 'description': 'A handle from web_search (e.g. "@S7wfjEZlQ" or "S7wfjEZlQ") or an http(s) URL to read'},
-                    'max_chars': {'type': 'integer', 'description': 'Max markdown chars (default 16000). Lower for previews.'},
+                    'url': {
+                        'anyOf': [
+                            {'type': 'string'},
+                            {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 12},
+                        ],
+                        'description': 'An http(s) URL, or a handle from web_search ("@S7wfjEZlQ" or "S7wfjEZlQ"). An array of up to 12 reads them in parallel with the same view.',
+                    },
+                    'max_chars': {'type': 'integer', 'description': 'Most characters returned (default 16000, about 4 per token). A longer result ends with next_offset; for an array of urls it is the total for the batch (default 48000).'},
+                    'must_contain': {
+                        'anyOf': [
+                            {'type': 'string'},
+                            {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 8},
+                        ],
+                        'description': 'Presence check: a phrase (case, spacing and emphasis ignored), a /regex/, or up to 8 of them. Answers with the verdict (match / partial / no_match), the section ids and the excerpts -- about 60 tokens instead of the page.',
+                    },
+                    'focus': {'type': 'string', 'description': 'A question or keywords: only the passages that answer it, best first, under their section path, naming the query words the page lacks. A miss returns the outline instead.'},
+                    'toc': {'type': 'boolean', 'description': 'Return the heading outline: [sN] ids with sizes, no body. With section, that part\'s outline only.'},
+                    'section': {'type': 'string', 'description': 'One part of the page: an sN id from the toc, or the heading text (exact match first, else the first heading containing it). Includes subsections; no match returns the outline.'},
+                    'offset': {'type': 'integer', 'description': 'Continue a cut-off response: pass its next_offset back with the same url and the same view arguments.'},
+                    'since_last': {'type': 'boolean', 'description': 'Change check against your previous read of this url: an unchanged line, or only the changed sections. Not with the view arguments.'},
+                    'links': {
+                        'anyOf': [
+                            {'type': 'boolean'},
+                            {'type': 'string', 'enum': ['urls', 'handles']},
+                        ],
+                        'description': 'Keep the links: true or "urls" for the real URLs, "handles" for short handles (about half the tokens, usable as a url). Off by default: anchor text only, about 30% fewer tokens.',
+                    },
+                    'tier2': {'type': 'string', 'enum': ['auto', 'force', 'off'], 'description': 'Browser render: auto (only for a wall or an empty shell), force, or off (local only).'},
+                    'image_text': {'type': 'boolean', 'description': "OCR the first 4 content images into an image-text section that every view searches. Slower; use it only when the evidence is in an image."},
+                    'transcript': {
+                        'anyOf': [{'type': 'boolean'}, {'type': 'string'}],
+                        'description': 'YouTube videos: append the timestamped transcript (true, or a language code like "es"). Off by default to save tokens; the views search it.',
+                    },
+                    'lang': {'type': 'string', 'description': 'Explicit BCP-47 locale for the page (e.g. "en-US", "de-DE").'},
+                    'deadline_ms': {'type': 'integer', 'description': 'Hard time limit in ms for the call (500-600000). On expiry the server says so instead of hanging. Per URL in a batch.'},
                 },
                 'required': ['url']
             }
@@ -252,14 +285,39 @@ DONSETCH_WEB_TOOL_DEFS: list = [
         'type': 'function',
         'function': {
             'name': 'donsetch_web_crawl',
-            'description': 'Read multiple pages from one site. Use when you need breadth (e.g. all docs, all products). Slower than fetch.',
+            'description': 'Read many pages of ONE site as a site model, a plan, or a bounded crawl. Use it when you need breadth (all the docs, all the products, one subject across many pages) -- it is slower than fetch. mode picks the operation: full (default) plans and runs the crawl and returns a digest; map returns the site model (sections, page families, counts) without reading a page; plan returns the pages to fetch first, each with a reason; run executes a plan you were shown; get reads what a job or a pN handle stored; diff reports what changed; sites lists the known sites; forget drops a site dossier. A crawl that was stopped gives you a resume token -- send it as "resume" (without url) to continue the saved progress, never invent or change it. The result carries pN handles; read one page with web_fetch.',
             'parameters': {
                 'type': 'object',
                 'properties': {
-                    'url': {'type': 'string', 'description': 'Seed URL to crawl from'},
-                    'max_pages': {'type': 'integer', 'description': 'Max pages (default 10, cap 200)'},
+                    'url': {'type': 'string', 'description': 'The seed http(s) URL to crawl from. Omit it when you continue with resume, or when you read a stored job.'},
+                    'mode': {
+                        'type': 'string',
+                        'enum': ['full', 'map', 'plan', 'run', 'get', 'diff', 'sites', 'forget'],
+                        'description': 'The operation: full (default) plans and executes the crawl; map returns the site model without reading a page; plan returns the pages to fetch first; run executes a plan; get reads a stored job or page; diff reports what changed; sites lists known sites; forget drops a dossier.',
+                    },
+                    'focus': {'type': 'string', 'description': 'Topic or question for picking the relevant pages and passages. Set it when the request targets one subject; omit it only when the whole site is relevant.'},
+                    'max_pages': {'type': 'integer', 'description': 'Max pages to fetch and extract (default 10, cap 200). In plan mode: how many pages to plan.'},
+                    'max_depth': {'type': 'integer', 'description': 'Max link depth from the seed (default 2). 0 = the seed page only.'},
+                    'per_page_max': {'type': 'integer', 'description': 'Max markdown chars per page (default 8000, range 1-40000).'},
+                    'max_total_chars': {'type': 'integer', 'description': 'Total extracted-char budget across all pages (default 60000, range 1-500000).'},
+                    'map_limit': {'type': 'integer', 'description': 'Max URLs in the map flat list (default 120). The model still covers the whole inventory; a capped list is incomplete.'},
+                    'include_paths': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Path globs to include (e.g. ["/docs/*"]). Empty = all.'},
+                    'exclude_paths': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Path globs to exclude (e.g. ["*/tags/*", "*/archive/*"]).'},
+                    'same_host': {'type': 'boolean', 'description': 'Stay on the seed host (default true). false = follow the cross-domain links too.'},
+                    'respect_robots': {'type': 'boolean', 'description': 'Obey robots.txt Disallow and crawl-delay (default true).'},
+                    'deadline_s': {'type': 'integer', 'description': 'Hard crawl deadline in seconds (default 120, range 1-600). Partial results come back after it.'},
+                    'dataset': {'type': 'boolean', 'description': 'Dataset mode: return JSON Lines (one JSON object per page) instead of markdown.'},
+                    'explain': {'type': 'boolean', 'description': 'Plan mode: include the bounded candidate table that shows why each page family was chosen, reserved or left out.'},
+                    'since_last': {'type': 'boolean', 'description': 'Re-fetch the pages and return only the new or changed source fingerprints. Prior crawls or fetches supply the per-URL baselines. Saves output, not the requests.'},
+                    'refresh': {'type': 'boolean', 'description': 'Diff mode: revalidate the inventory now. Otherwise the warm dossier may answer within its TTL.'},
+                    'resume': {'type': 'string', 'description': 'Opaque token returned by a stopped crawl. Send it instead of url to continue the saved progress; do not invent or alter it. A new crawl needs url and omits resume.'},
+                    'job': {'type': 'string', 'description': 'Get mode: the job id. Omit it for the newest job.'},
+                    'handle': {'type': 'string', 'description': 'Get mode: a pN handle from a run digest, or job:pN.'},
+                    'offset': {'type': 'integer', 'description': 'Get mode: continue at this byte offset.'},
+                    'section': {'type': 'string', 'description': 'Get mode: one heading section of the stored page.'},
+                    'host': {'type': 'string', 'description': 'Forget mode: the host or URL whose dossier is removed.'},
                 },
-                'required': ['url']
+                'required': []
             }
         }
     },
@@ -267,11 +325,14 @@ DONSETCH_WEB_TOOL_DEFS: list = [
         'type': 'function',
         'function': {
             'name': 'donsetch_web_screenshot',
-            'description': 'Capture a URL as a rendered PNG (headless browser). Use when you need to see a page visually.',
+            'description': 'Capture a URL as a rendered PNG (headless browser). Use when you need to SEE a page -- the layout, a chart, a form -- rather than read its text. full_page captures the whole page height instead of the viewport, wait_ms waits a little longer after the load. The picture arrives as a marker (its type and its size), so say what is on it in your answer.',
             'parameters': {
                 'type': 'object',
                 'properties': {
-                    'url': {'type': 'string', 'description': 'http(s) URL to capture'},
+                    'url': {'type': 'string', 'description': 'The http(s) URL to capture.'},
+                    'full_page': {'type': 'boolean', 'description': 'Capture the full page height, not just the viewport.'},
+                    'wait_ms': {'type': 'integer', 'description': 'Extra milliseconds to wait after load, max 5000.'},
+                    'deadline_ms': {'type': 'integer', 'description': 'Hard time budget in ms (500-600000, default 60000). On expiry the server says so instead of hanging.'},
                 },
                 'required': ['url']
             }

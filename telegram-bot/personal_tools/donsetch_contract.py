@@ -64,7 +64,7 @@ DONSETCH_REPO = "dondai44423/donsetch"
 # v5.7.7 (2026-12-02) is the version the submodule points at, and it
 # is also the version PRODUCTION runs -- measured on the deployed
 # server's own `tools/list`, 2026-12-02. The pin and the deployment
-# name one server now, so `tests/test_web_search_schema.py` checks the
+# name one server now, so `tests/test_web_tools_schema.py` checks the
 # bot's schema against the pinned source AND against the dated
 # measurement of the deployed one -- and the two agree parameter for
 # parameter.

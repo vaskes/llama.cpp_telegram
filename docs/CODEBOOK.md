@@ -2239,7 +2239,7 @@ tripwire together with the behaviour has to turn it green again.
 
 ### 3.21 The schema the model is shown is the server's schema
 
-**X-31 — A tool the model is shown carries the server's own parameters, and a tripwire holds both ends of that claim.** `AUTO`
+**X-31 — A tool the model is shown carries the server's own parameters, and a tripwire holds both ends of that claim — for every tool, not for the one that happened to be checked.** `AUTO`
 
 The bot does not hand the model the engine's definitions for the web
 tools: it defines its own, in `telegram-bot/llm_tools.py`, because the
@@ -2256,23 +2256,37 @@ sides.
   false`, so the model's turn is spent on an error and the answer never
   arrives.
 
-So the check reads the schema out of the pinned server's own source
-(`donsetch/tests/fixtures/tools_list.json`), and against a dated
-MEASUREMENT of the deployed server's schema
-(`tests/fixtures/donsetch_web_search_prod_2026-12-02.json`). The first
+**The claim is about a tool, not about a tool.** It was checked against
+`web_search` alone, and the other three stayed narrow subsets the whole
+time: the bot's `web_fetch` offered 2 of the server's 14 parameters,
+`web_crawl` 2 of 23, `web_screenshot` 1 of 4. A rule that names "a tool
+the model is shown" and checks one tool out of four says something else
+than it says.
+
+The cost was measured in the chat, by the model, on 2026-12-02: "in my
+schema crawl has two arguments, url and max_pages, so it is a dead end --
+I can only start a new seed". The server's crawl takes `resume` (the
+opaque token a stopped crawl returns), `job` and `handle`, and it
+requires NO url, because a continued crawl does not have one. The bot's
+schema required a url, so the model had no way to send a resume token and
+no way to read a stored job. It was not the model's guess; it was our
+schema.
+
+So the check reads the schemas of ALL FOUR tools out of the pinned
+server's own source (`donsetch/tests/fixtures/tools_list.json`), and
+against a dated MEASUREMENT of the deployed server's schemas
+(`tests/fixtures/donsetch_web_tools_prod_2026-12-03.json`). The first
 moves with the pin. The second has to be re-measured when the deployed
 donsetch is upgraded -- and it says so on its face, because an undated
 measurement is a claim with nothing behind it.
 
 The two are the SAME version now: the pin moved to 5.7.7 on
 2026-12-02, which is also what production runs, and the pinned source's
-own schema and the measured deployed schema agree parameter for
-parameter. The check still reads both, because they are two different
-kinds of evidence -- one is the server's contract, the other is a
-measurement of the server that is running -- and a third check holds
-them to each other: the version the snapshot says it measured has to be
-the version the tree pins, or the snapshot describes a server that is
-no longer there.
+own schemas and the measured deployed schemas agree parameter for
+parameter -- a third check holds them to each other, so the two ends
+cannot describe two different servers while both looking right. The
+version the snapshot says it measured has to be the version the tree
+pins, or the snapshot describes a server that is no longer there.
 
 The bump was not a formality, and the schema grew with it: 5.7.7's
 `web_search` takes EIGHT parameters. `lang`, `read` and `contact_sheet`
@@ -2283,12 +2297,26 @@ are new to the bot's schema, and `intent` grew a seventh value,
 dead weight. So the bot's schema covers all eight, and the description
 names the new ones.
 
-Checked by `tests/test_web_search_schema.py` (7): the bot covers every
-parameter the pinned server declares, offers nothing it does not, offers
-nothing the deployed server would reject, the deployed server is the
-version the tree pins, names the parameters in the description the model
-reads, and hands the model's arguments to the server without eating
-one.
+**The shapes are compared, unions included.** A few server parameters
+are a UNION of types (`url` is a string or an array of up to 12,
+`links` a boolean or a string, `must_contain` a phrase or up to 8).
+The engine carries such a union and the model reads it -- measured on
+the production engine, 2026-12-03: a tool whose one parameter was an
+`anyOf` came back called with the ARRAY arm -- so the bot's schema
+declares the union too, and the check compares the unions instead of
+pretending they do not exist.
+
+And a parameter with no description is a parameter the model guesses
+at: the server describes every parameter, and now so does the bot's.
+
+Checked by `tests/test_web_tools_schema.py` (10): the bot covers every
+parameter the pinned server declares on every one of the four tools and
+every shape fits; it offers nothing the server does not have and
+nothing the deployed server would reject; the deployed server is the
+version the tree pins and its schemas are the pinned ones; every
+parameter the bot offers is described; the descriptions name the
+parameters the model can now ask for; a crawl can be continued without
+a url; and the model's arguments reach the server without eating one.
 
 ### 3.22 An answer that cannot change is not asked for twice
 
@@ -2575,7 +2603,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_file_transport.py` | 16 | The file door: the bytes, the digest, the version -- and no way to delete |
 | `test_sandbox_contract.py` | 21 | The bot's claims about the sandbox match the sandbox we run |
 | `test_donsetch_contract.py` | 11 | The bot's claims about donsetch match the donsetch we pin -- and the model is told the handle |
-| `test_web_search_schema.py` | 7 | The schema the model is shown is the server's schema |
+| `test_web_tools_schema.py` | 10 | The schema the model is shown is the server's schema -- for all four tools |
 | `test_engine_tools_probe.py` | 5 | A 404 on the engine's /tools is an answer, and the bot pays for it once |
 | `test_engine_failure_message.py` | 9 | What the user reads when the engine could not be reached |
 | `test_no_exception_in_user_copy.py` | 5 | No user-facing message may carry a Python exception |
