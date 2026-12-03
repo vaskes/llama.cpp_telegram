@@ -2410,6 +2410,48 @@ the floor, the knob the contract names is the form the pinned server's
 own documentation states, and it is not the legacy name that cannot say
 `false`.
 
+### 3.24 The bot says what it measured, and it has no character of its own
+
+**X-34 — A claim about what the bot can do needs a measurement; a role is not a biography.** `AUTO`
+`tests/test_t69_personality.py`, `tests/test_prompts.py`.
+
+On 2026-12-03 the operator told the bot to take its character off. It had been
+"Гадя", 36, female, with a temper, and it had been telling the operator things
+that were not true — most expensively, that it "could not" do something in the
+sandbox, which it had never measured. The operator's own account of the cost:
+two hours and half a budget. The interesting half of that decision was not the
+character; it was the unmeasured claim.
+
+So three things, and they are separate on purpose:
+
+  * **the identity is the operator's file, and it is empty by default** —
+    `telegram-bot/personality.py` reads `persona.local.json` (or whatever
+    `BOT_PERSONA_FILE` points at) and renders it into one system message.
+    `enabled: false` means no persona at all, and a bare name is still
+    nothing: a name with nothing behind it is an invitation to invent a
+    biography, and the invention becomes the bot's personality within a few
+    turns;
+  * **a role is not a biography** — `role` says what the bot IS ("an
+    ordinary engineering agent that does programming") with no age, no sex
+    and no temper behind it. The character (`name`, `sex`, `age`,
+    `profile`, `traits`, `speech`) is a separate set of fields and neither
+    drags the other in. The operator's deployment on 2026-12-03 kept
+    exactly that one line and nothing else;
+  * **"I can't" is a claim about the world** — it needs the same evidence
+    as any other claim: the command that failed, the error it printed, the
+    file that was read. Core rule 6 in `GROUP_CONTEXT` says it now.
+
+A guard that counted LINES instead of content was quietly dropping the
+operator's own words: a config with a profile and no name rendered nothing
+at all. It is fixed, and a test says so.
+
+Checked by `tests/test_t69_personality.py` (31): the character is absent by
+default, a bare name still renders nothing, a role alone renders and travels
+with the anti-invention line, a profile alone is no longer dropped, and a bad
+field type is dropped rather than stringified. And by `tests/test_prompts.py`
+(19): the prompt's text is still pinned, and the no-unmeasured-claims rule is
+still stated.
+
 ---
 
 ## 4. Rules for the reviewer and the harness
@@ -2664,6 +2706,8 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_document_file_channel.py` | 7 | A document is a file: it lands in the sandbox as the bytes that arrived, the turn carries a pointer and not the file, and a piece of a file says it is a piece |
 | `test_mcp_file_body.py` | 12 | A file the model reads is read whole: the transport does not read the data, the file has the file's budget, and the ledger keeps what the model saw |
 | `test_file_door_route.py` | 19 | The model is told which tool reads a file: the door is named in the system prompt, a door the chat does not have is not named, and the server decides whether a file fits |
+| `test_t69_personality.py` | 31 | The persona is the operator's file: no character by default, a role without a biography, and nothing invented |
+| `test_prompts.py` | 19 | The prompt's text is pinned, and the policy sections survive any rewording |
 
 197 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.

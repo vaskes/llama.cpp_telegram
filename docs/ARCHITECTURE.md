@@ -27,7 +27,7 @@ telegram-bot/
 ├── context_budget.py # which persisted messages reach the engine (762)
 ├── summarize.py           # summarise out-of-window history, in chunks (319)
 ├── reanchor.py            # when the memory window re-anchors (276)
-├── personality.py # the optional persona block (214)
+├── personality.py # the optional persona block (232)
 ├── prompt_guard.py        # the sender-label prompt-injection filter (109)
 ├── sender_name.py         # the one policy for how a person is named (60)
 ├── prompts.py             # module constants only (75); the prose is in prompt_text/

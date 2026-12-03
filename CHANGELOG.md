@@ -8,14 +8,49 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.39.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.40.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.40.0-stable`.** The next cycle starts here.
+
+## [v0.40.0-stable] — 2026-12-03 — The character is off, and the bot says only what it measured
+
 **After `v0.39.0-stable`.** The next cycle starts here.
+
+### The character is off, and the bot says only what it measured
+
+The operator took the bot's personality away on 2026-12-03 — it had been
+"Гадя", 36, female, with a temper — because it kept inventing things. The
+expensive half of that was not the temper: the bot had told the operator it
+"could not" do something in the sandbox, and it had not run a single command
+to find out. Two hours and half a budget.
+
+So this release does three things.
+
+* **The role is a separate field from the character.** `personality.py`
+  learned a `role`: what the bot IS ("an ordinary engineering agent that does
+  programming"), with no age, no sex and no temper behind it. The character
+  is still there for the operators who want one, and neither half drags the
+  other in. The operator's deployment keeps the role and nothing else.
+
+* **The guard stopped counting lines.** A config with a profile and no name
+  used to render NOTHING: the operator's own words were dropped, silently.
+  The question the guard asks now is whether the config says anything beyond
+  a bare name — and a bare name still says nothing.
+
+* **"I can't" now needs a measurement.** Core rule 6 in `GROUP_CONTEXT`: a
+  refusal is a claim about the world and needs the same evidence as any other
+  claim — the command that failed, the error it printed, the file that was
+  read. If it was not measured, the bot says it did not check.
+
+Measured on the day, on the production host: with the character off, the bot
+answered "who are you" with what it does and refused to invent an age or a
+sex ("Возраста и пола у меня нет — я не человек, это не анкета"), and it ran
+the command it was asked to run instead of answering from memory.
 
 ### The deploy checks the assets against the release's digests (host-side)
 
