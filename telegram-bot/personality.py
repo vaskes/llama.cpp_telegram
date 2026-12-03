@@ -6,7 +6,7 @@ prompts.py means every fork either edits shared code or ships with somebody
 else's character. So the identity lives in `personality.json` next to the bot,
 and this module only reads and renders it.
 
-Three rules, all of which cost something to learn:
+Four rules, all of which cost something to learn:
 
 1. **`enabled: false` means no persona at all** — not a default persona. A fork
    that never configured anything must not wake up speaking like somebody's
@@ -22,6 +22,14 @@ Three rules, all of which cost something to learn:
    and it is not re-derived by string-formatting into GROUP_CONTEXT — that
    block is shared, and a fork that edits it would break the group rules for
    everyone.
+
+4. **A role is not a biography.** `role` says what the bot IS — "an
+   ordinary engineering agent that does programming" — with no age, no sex
+   and no temper behind it. The character (`name`, `sex`, `age`,
+   `profile`, `traits`, `speech`) is a separate set of fields, and
+   neither drags the other in: on 2026-12-03 the operator took the whole
+   character off this deployment and kept a one-line role, and the two
+   halves have to be able to live apart for that to be expressible.
 """
 
 from __future__ import annotations
@@ -79,7 +87,7 @@ def load_persona(path: str | None = None) -> dict:
     if not data.get("enabled"):
         return {}
     clean = {k: v for k, v in data.items() if not k.startswith("_")}
-    for key in ("name", "family_name", "patronymic", "profile"):
+    for key in ("name", "family_name", "patronymic", "profile", "role"):
         if key in clean and not isinstance(clean[key], str):
             log.info(f"[personality] field {key!r} must be a string, dropping it")
             clean.pop(key)
@@ -112,37 +120,47 @@ def render_persona(persona: dict) -> str:
                     persona.get("family_name")) if p
     ).strip()
 
-    lines = []
-    if name:
-        lines.append(f"Ты — {name}.")
-    desc = _describe(persona)
-    if desc:
-        lines.append(desc)
-
-    if persona.get("profile"):
-        lines.append(persona["profile"].strip().rstrip(".").capitalize()
-                     + ".")
-    if persona.get("traits"):
-        traits = [str(t).strip().rstrip(".") for t in persona["traits"]
-                  if str(t).strip()]
-        if traits:
-            lines.append("Черты характера: " + "; ".join(traits) + ".")
+    role = str(persona.get("role") or "").strip().rstrip(".")
+    profile = str(persona.get("profile") or "").strip().rstrip(".")
+    traits = [str(t).strip().rstrip(".") for t in (persona.get("traits") or [])
+              if str(t).strip()]
 
     speech = persona.get("speech") or {}
+    style = []
     if isinstance(speech, dict):
-        style = []
         if speech.get("tone"):
             style.append(str(speech["tone"]).strip().rstrip("."))
         if speech.get("address"):
             style.append(f"обращаешься {speech['address']}")
-        if style:
-            lines.append("Стиль речи: " + "; ".join(style) + ".")
 
-    if len(lines) <= 1:
-        # Only a bare name, nothing to say beyond it. Saying "Ты — Гадя." and
-        # stopping gives the model room to invent the rest, which is exactly
-        # what rule 2 forbids. Say nothing instead.
+    desc = _describe(persona)
+
+    # A bare name says nothing. "Ты — Гадя." and stop gives the model
+    # room to invent the rest, which is exactly what rule 2 forbids. So
+    # the question is not how many lines there are -- it is whether the
+    # config says ANYTHING beyond the name. A name on its own is not a
+    # persona; a role, a profile, a temper or a sex IS something to say,
+    # and it was dropped before 2026-12-03 because the guard counted
+    # lines instead of content.
+    says_something = bool(role or profile or traits or style or desc)
+    if not says_something:
         return ""
+
+    lines = []
+    if name:
+        lines.append(f"Ты — {name}.")
+    if role:
+        # A role without a biography: one line, and nothing for the model
+        # to invent around it.
+        lines.append(f"Ты — {role}." if not name else f"Твоя роль: {role}.")
+    if desc:
+        lines.append(desc)
+    if profile:
+        lines.append(profile.capitalize() + ".")
+    if traits:
+        lines.append("Черты характера: " + "; ".join(traits) + ".")
+    if style:
+        lines.append("Стиль речи: " + "; ".join(style) + ".")
 
     # Rule 2 was a docstring until 2026-10-22. A docstring is documentation
     # for whoever edits the file; the model never sees it. So the code

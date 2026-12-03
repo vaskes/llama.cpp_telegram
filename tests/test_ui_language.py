@@ -46,6 +46,8 @@ ALLOWED = {
         # The persona template: the model's own voice (Russian by design).
         "Не додумывай",
         "Ты —",
+        # The role, when a name is there too: still the model's own voice.
+        "Твоя роль: ",
         "Тебе",
         "ты",
         "ты женщина",

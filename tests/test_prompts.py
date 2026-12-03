@@ -76,7 +76,13 @@ CONTENT_PINS = {
     # message, so the tools block is the same bytes on every turn and
     # the engine's prefix cache can match (CODEBOOK 3.17). The rule
     # moved because the ids moved, deliberately.
-    "GROUP_CONTEXT": "dcd53f19b372821c",
+    # 2026-12-03: core rule 6 was added -- NO UNMEASURED CLAIMS. A
+    # refusal ("I can't", "it is not installed") is a claim about the
+    # world and needs the same evidence as any other claim; the operator
+    # lost an afternoon to a bot that declared a sandbox limitation it
+    # had never measured. The pin moved because the rule moved,
+    # deliberately.
+    "GROUP_CONTEXT": "973297d535b46a85",
     "RATING_RULES": "c3797f4d8521a997",
     "WELCOME_TEXT": "d35362838a645cb4",
     "RATING_EMOJI": "bbda90f297e9f0c0",
@@ -387,3 +393,16 @@ def test_every_public_name_is_imported_somewhere():
                 imported |= {a.name for a in node.names}
     orphans = sorted(set(public) - imported)
     assert not orphans, f"prompts.py defines {orphans}, which nothing imports"
+
+def test_the_no_unmeasured_claims_rule_is_still_stated():
+    """Core rule 6 (2026-12-03). "I can't" is a claim about the world.
+
+    The operator lost an afternoon to a bot that declared a sandbox
+    limitation it had never measured. Every other claim in this prompt
+    already needs evidence; this rule says so for the claims about what
+    the bot itself can or cannot do.
+    """
+    assert "NO UNMEASURED CLAIMS" in prompts.GROUP_CONTEXT, (
+        "GROUP_CONTEXT lost the no-unmeasured-claims rule. A refusal "
+        "without a measurement is a guess, and a confident guess is the "
+        "one thing the operator cannot argue with.")

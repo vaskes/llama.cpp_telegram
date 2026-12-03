@@ -293,3 +293,67 @@ def test_the_never_invent_directive_reaches_the_model():
     assert full.rstrip().endswith(personality._NO_INVENTION), (
         "the directive is not last -- it reads as one rule among many "
         "instead of the thing that settles any question about identity")
+
+
+# ---------------------------------------------------------------------------
+# the role: what the bot IS, with no biography behind it
+# ---------------------------------------------------------------------------
+
+def test_a_role_alone_is_rendered():
+    """2026-12-03: the operator took the character off and kept a role.
+
+    "Ты — обычный исполнительный агент, который занимается
+    программированием." One line, and the model has nothing to invent a
+    biography around.
+    """
+    import personality as p
+    out = p.render_persona({"enabled": True,
+                             "role": "обычный исполнительный агент, который "
+                                     "занимается программированием"})
+    assert out.startswith("Ты — обычный исполнительный агент")
+
+
+def test_a_role_and_a_name_can_live_together():
+    """The role and the character are separate fields: neither drags the
+    other in, and both say their piece when both are there."""
+    import personality as p
+    out = p.render_persona({"enabled": True, "name": "Гадя",
+                             "role": "инженерный агент"})
+    assert "Гадя" in out
+    assert "инженерный агент" in out
+
+
+def test_a_profile_alone_is_not_dropped():
+    """Before 2026-12-03 the guard counted LINES, so a config with a
+    profile and no name rendered nothing at all: the operator's own words
+    were thrown away, silently."""
+    import personality as p
+    out = p.render_persona({"enabled": True, "profile": "брюзга"})
+    assert "Брюзга" in out, (
+        "the profile reached the prompt -- the renderer capitalises the "
+        "first letter, that is all")
+
+
+def test_the_no_invention_line_travels_with_the_role():
+    """A role says what the bot IS; the anti-invention line says what it
+    is NOT. Both have to be there -- a role alone is an invitation to fill
+    the rest in."""
+    import personality as p
+    out = p.render_persona({"enabled": True, "role": "инженерный агент"})
+    assert "неизвестно" in out and "не знаешь" in out
+
+
+def test_a_non_string_role_is_dropped(tmp_path, capsys):
+    import personality as p
+    path = _write(tmp_path, {"enabled": True, "role": 42, "profile": "p"})
+    out = p.load_persona(path)
+    assert "role" not in out
+    assert "must be a string" in capsys.readouterr().out
+
+
+def test_the_role_reaches_the_prompt_from_the_file(tmp_path):
+    """The operator's file is the config -- the role travels from it into
+    the system message like every other field."""
+    import personality as p
+    path = _write(tmp_path, {"enabled": True, "role": "инженерный агент"})
+    assert "инженерный агент" in p.render_persona(p.load_persona(path))
