@@ -157,7 +157,8 @@ decision that unblocks it.
 
 ### The chat went quiet for nine minutes — the bot was working, and the chat could not tell
 
-**Status:** the pulse shipped in `v0.43.0-stable` (2026-12-04). What is
+**Status:** the pulse shipped in `v0.43.0-stable` (2026-12-04), and the
+operator tested it: the defect is gone, the request goes through. What is
 still open are the two knobs around it, and both are the operator's.
 
 **Measured, 2026-12-04.** The operator wrote that the bot "hangs on
@@ -182,6 +183,11 @@ the harness `scripts/mutation_harness_tool_pulse.py` (11 mutations).
 the bot's own client waits 3630 s. The operator's ruling of 2026-10-27 was
 that a command must be able to run for an hour: he measured a command cut
 off at a minute and lost the output it had already produced.
+
+**Decision (operator, 2026-12-04): the ceiling stays an hour — we are not
+touching EXEC TIMEOUT for now.** The item stays parked with that answer
+attached, so the question is not asked twice; the recommendation below stands
+for the next time it is.
 
 **Recommendation: 15 minutes.** The nine-minute clone of the incident fits
 inside it, and a command that has not finished in fifteen minutes is almost
