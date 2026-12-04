@@ -2506,6 +2506,47 @@ own error path.
 
 ---
 
+### 3.26 The sentence the model reads must not forbid what the code allows
+
+**X-36 — An operator's order is the order; a missing standard tool is to be installed, not reimplemented.** `AUTO`
+`tests/test_sandbox_contract.py`, `tests/test_bash_policy.py`.
+
+On 2026-12-04 the operator asked the bot to ping a host. The bot refused, and
+the refusal quoted its own instructions back at him: sudo was not to be used
+for anything, so it did the work itself — it wrote a ping in Python, several
+hundred lines of it, with the IP header summed by hand. The operator's
+verdict: "из-за этой паранойи невозможно работать просто".
+
+Two doors, one policy, and the model read the wrong one:
+
+  * **the code allows it.** `bash_policy.py` has `apt-get install -y curl` and
+    `sudo apt-get update` in the ALLOWED list of `tests/test_bash_policy.py`.
+    The bot does not refuse a package install — it never did;
+  * **the sentence forbids it.** `SUDO_POLICY`, the one the model reads inside
+    the `bash_command` tool description, said "Do NOT use it for: anything
+    that would need sudo". No exception, no mention of the operator.
+
+The model believes the sentence. It is the only one of the two it reads. So
+the sentence is what has to change:
+
+  * **the policy is about the bot's own initiative.** Do not reach for root
+    when the job does not need it. But when the OPERATOR asks for a command
+    that needs root, that is the order: run it, say what it printed, and do
+    not refuse it. The operator owns the machine; a policy he has not agreed
+    to is not his policy;
+  * **a missing standard tool is to be INSTALLED.** `sudo apt-get update &&
+    sudo apt-get install -y <package>`. A hand-written Python reimplementation
+    of ping is worse on every count: slower, less correct, and it hides the
+    fact that the tool was never there.
+
+Checked by `tests/test_sandbox_contract.py` (24): the description does not
+carry the absolute ban any more, it says that the operator's request is the
+order to follow, and it says how to install a tool that is missing. And by
+`tests/test_bash_policy.py` (10): the package install — the operator's own
+command — is not a refused class.
+
+---
+
 ## 4. Rules for the reviewer and the harness
 
 These are the ones that cost me personally, three waves running. They are about
@@ -2710,7 +2751,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_trace_not_duplicating_a_delivered_file.py` | 6 | A delivered file is not delivered a second time as a transcript |
 | `test_send_file_tool.py` | 22 | A file from the sandbox reaches the chat as a document, with the answer -- and the delivery removes nothing |
 | `test_file_transport.py` | 16 | The file door: the bytes, the digest, the version -- and no way to delete |
-| `test_sandbox_contract.py` | 21 | The bot's claims about the sandbox match the sandbox we run |
+| `test_sandbox_contract.py` | 24 | The bot's claims about the sandbox match the sandbox we run |
 | `test_donsetch_contract.py` | 11 | The bot's claims about donsetch match the donsetch we pin -- and the model is told the handle |
 | `test_web_tools_schema.py` | 10 | The schema the model is shown is the server's schema -- for all four tools |
 | `test_engine_tools_probe.py` | 5 | A 404 on the engine's /tools is an answer, and the bot pays for it once |

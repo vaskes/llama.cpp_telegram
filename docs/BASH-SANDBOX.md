@@ -360,6 +360,43 @@ paragraph of prose in the system prompt: advice, and advice can be
 talked out of the model. The side-car has never filtered commands -- it
 refuses traffic, bodies and paths. See `docs/CODEBOOK.md` X-23.
 
+### The rule the model reads: install the tool, do not reimplement it
+
+The refusal list above is about classes of destruction. Two ordinary
+things are *not* on it: `sudo apt-get update` and
+`sudo apt-get install -y <package>`. The bot's policy in code has always
+allowed them -- `tests/test_bash_policy.py` carries them in its ALLOWED
+list -- because the production sandbox runs a writable rootfs for
+exactly that reason.
+
+What the model read said otherwise. `SUDO_POLICY`, the sentence inside
+the `bash_command` tool description, said "Do NOT use it for: anything
+that would need sudo": an absolute ban, in the one place the model
+actually reads. On 2026-12-04 the operator asked the bot to ping a
+host; the bot quoted that sentence back at him, refused, and wrote a
+ping in Python instead -- several hundred lines of it, with the IP
+header summed by hand.
+
+The sentence now says three things:
+
+  - **sudo works.** The privilege mode is on and the container is the
+    perimeter. That is a fact, not a wall.
+  - **the policy is about the bot's own initiative.** Do not reach for
+    root when the job does not need it.
+  - **the operator's order is the order.** When the operator asks for a
+    command that needs root, the bot runs it, says what it printed, and
+    does not substitute something else. A policy the operator has not
+    agreed to is not his policy.
+
+The tool description says how to install what is missing:
+`sudo apt-get update && sudo apt-get install -y <package>` (or `pip
+install <package>`). A hand-written reimplementation of a standard tool
+is the wrong answer on every count: slower, less correct, and it hides
+the fact that the tool was never there.
+
+Checked by `tests/test_sandbox_contract.py` (24) and
+`tests/test_bash_policy.py` (10). See `docs/CODEBOOK.md` X-36.
+
 ## Moving a file out of the sandbox
 
 Text goes through the shell; **bytes have their own door**.

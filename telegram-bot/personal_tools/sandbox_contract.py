@@ -311,16 +311,37 @@ def _sudo_policy() -> str:
     """The sentence the model reads, inside the tool description.
 
     It is a policy, and it says so. The sandbox can do it; the bot does
-    not want it done.
+    not want it done on its own initiative.
+
+    And it has to say what happens when the OPERATOR asks for it,
+    because a policy with no exception reads as a wall. On 2026-12-04
+    the operator told the bot to install a package, and the bot refused
+    -- it quoted this sentence back at him and went on to write his own
+    implementation of the tool instead. The operator's word is the
+    policy's own authority: when the operator asks for a command that
+    needs root, that is the order, and the bot runs it. What the bot
+    does not do is reach for root by itself.
+
+    The policy the bot follows on its own is the same one the code
+    follows: `bash_policy.py` ALLOWS `apt-get install` and
+    `sudo apt-get update` (they are in the ALLOWED list of
+    `tests/test_bash_policy.py`). The sentence the model reads must not
+    forbid what the code allows -- the model believes the sentence, and
+    the sentence was the wall.
     """
     if PRIVILEGE_MODE:
         return (
-            "Do NOT use it for: anything that would need sudo -- the "
-            "sandbox's container can run a command as root (its privilege "
-            "mode is on), so that is a policy and not a wall: the "
-            "container is the boundary, and the work this tool is for "
-            "does not need root. Nor for anything that needs to write "
-            "outside /workspace, or anything that needs to run for more "
+            "sudo works in there: the sandbox's container can run a "
+            "command as root (its privilege mode is on), so that is a "
+            "policy and not a wall. The policy is about YOUR initiative: "
+            "do not reach for root when the job does not need it, and do "
+            "not burn a command on a workaround for a tool you could have "
+            "installed. But when the OPERATOR asks for a command that "
+            "needs root -- installing a package, for instance -- that is "
+            "the order: run it with sudo, say what it printed, and do not "
+            "refuse it and do not substitute something else. Never for "
+            "anything that needs to write outside /workspace, or anything "
+            "that needs to run for more "
             f"than {EXEC_TIMEOUT_PHRASE}."
         )
     return (

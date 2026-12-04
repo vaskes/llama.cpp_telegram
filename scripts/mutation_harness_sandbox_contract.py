@@ -134,6 +134,29 @@ MUTATIONS = [
          r'"if your tool list has one\)\. " \+ SUDO_POLICY',
          '"if your tool list has one). Do NOT use it for: anything that would need sudo."', 1),
     ]),
+    # The operator's own order is the policy's authority (2026-12-04:
+    # the operator asked for a package install, the bot quoted the
+    # sentence back at him and wrote his own ping instead).
+    ("the operator's order to use sudo is refused again", "CAUGHT", [
+        (CONTRACT,
+         r'"the order: run it with sudo, say what it printed, and do not "\n'
+         r'            "refuse it and do not substitute something else\. Never for "',
+         '"the order: the bot declines it and says the policy instead. Never for "', 1),
+    ]),
+    # And the missing half: a standard tool that is not there is to be
+    # INSTALLED, not reimplemented.
+    ("the tool description does not say how to install a missing tool",
+     "CAUGHT", [
+        (BASH,
+         r'"sudo apt-get install -y <package>` \(or `pip install "',
+         '"<package>` (or `pip install "', 1),
+    ]),
+    ("the tool description allows a hand-written version of a tool",
+     "CAUGHT", [
+        (BASH,
+         r'"<package>`\)\. Do NOT write your own version of a standard "',
+         '"<package>`). Prefer your own version of a standard "', 1),
+    ]),
     ("the description claims sudo is impossible while it is not", "CAUGHT", [
         (CONTRACT,
          r"(?m)^    if PRIVILEGE_MODE:\n",
@@ -207,6 +230,56 @@ MUTATIONS = [
          r'        return f"the sandbox refused to read the file: \{detail\}"',
          '        return (f"the sandbox rejected AGENT_STACK_TOKEN (HTTP 403); "\n'
          '                f"check the token in the bot\'s environment")', 1),
+    ]),
+    # The two doors of the same defect: the sentence the model
+    # reads forbids what the policy in code allows, and the operator's
+    # order is refused. Every tripwire that guards them is silenced, and
+    # the old sentence comes back -- the suite has to stay green, which
+    # is the proof that the tripwire was the thing doing the work.
+    #
+    # The old sentence did not carry the timeout phrase, so the
+    # tripwire that watches that phrase is in the set as well: the
+    # mutation reverts the whole sentence, not one clause of it, and a
+    # tripwire left standing would catch a defect this mutation did
+    # not put back.
+    ("the tripwires are gone, and the description forbids sudo again",
+     "SURVIVED", [
+        (TEST_CONTRACT,
+         r"(?m)^def test_the_description_does_not_forbid_what_the_policy_allows\(\):\n",
+         "def test_the_description_does_not_forbid_what_the_policy_allows():\n    return\n", 1),
+        (TEST_CONTRACT,
+         r"(?m)^def test_the_tool_description_says_what_is_true_about_sudo\(\):\n",
+         "def test_the_tool_description_says_what_is_true_about_sudo():\n    return\n", 1),
+        (TEST_CONTRACT,
+         r"(?m)^def test_an_operator_order_to_use_sudo_is_an_order\(\):\n",
+         "def test_an_operator_order_to_use_sudo_is_an_order():\n    return\n", 1),
+        (TEST_CONTRACT,
+         r"(?m)^def test_the_description_says_the_limit_the_contract_believes_in\(\):\n",
+         "def test_the_description_says_the_limit_the_contract_believes_in():\n    return\n", 1),
+        (BASH,
+         r'"if your tool list has one\)\. " \+ SUDO_POLICY',
+         '"if your tool list has one). Do NOT use it for: anything that would need sudo."', 1),
+    ]),
+    # And the operator's order: refused again, with the tripwires that
+    # said so switched off.
+    ("the tripwires are gone, and the operator's order is refused again",
+     "SURVIVED", [
+        (TEST_CONTRACT,
+         r"(?m)^def test_an_operator_order_to_use_sudo_is_an_order\(\):\n",
+         "def test_an_operator_order_to_use_sudo_is_an_order():\n    return\n", 1),
+        (CONTRACT,
+         r'"the order: run it with sudo, say what it printed, and do not "\n'
+         r'            "refuse it and do not substitute something else\. Never for "',
+         '"the order: the bot declines it and says the policy instead. Never for "', 1),
+    ]),
+    # And the install rule: gone, with the tripwire that said so off.
+    ("the tripwires are gone, and the install rule is gone", "SURVIVED", [
+        (TEST_CONTRACT,
+         r"(?m)^def test_the_description_says_to_install_a_missing_tool\(\):\n",
+         "def test_the_description_says_to_install_a_missing_tool():\n    return\n", 1),
+        (BASH,
+         r'"sudo apt-get install -y <package>` \(or `pip install "',
+         '"<package>` (or `pip install "', 1),
     ]),
     ("the meta tripwire is gone, and the refusal is metadata again", "SURVIVED", [
         (TEST_TRANSPORT,

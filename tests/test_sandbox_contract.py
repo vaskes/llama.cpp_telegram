@@ -185,6 +185,68 @@ def test_the_tool_description_says_what_is_true_about_sudo():
             "the sandbox cannot do it at all")
 
 
+def test_the_description_does_not_forbid_what_the_policy_allows():
+    """The code allows the package install; the sentence must not.
+
+    `bash_policy.py` ALLOWS `apt-get install -y curl` and
+    `sudo apt-get update` -- they are in the ALLOWED list of
+    `tests/test_bash_policy.py`, and that list is the policy the bot
+    enforces in code. The sentence the model reads used to say "Do NOT
+    use it for: anything that would need sudo", which forbids the very
+    same thing in words.
+
+    The model believes the sentence, not the code. On 2026-12-04 the
+    operator told the bot to install a package, and the bot refused: it
+    quoted the sentence back at the human who owns the machine and then
+    wrote his own implementation of the tool instead. Two doors, one
+    policy -- and the door the model reads was the wrong one.
+    """
+    desc = _description()
+    for phrase in ("anything that would need sudo",
+                   "Do NOT use it for: anything that would need sudo"):
+        assert phrase not in desc, (
+            f"the tool description still carries {phrase!r}: the policy "
+            "in code allows the package install, and the sentence the "
+            "model reads forbids it")
+
+
+def test_an_operator_order_to_use_sudo_is_an_order():
+    """The exception the sentence was missing.
+
+    The policy is about the bot's own initiative: do not reach for root
+    when the job does not need it. When the OPERATOR asks for a command
+    that needs root -- installing a package, for instance -- that is the
+    order, and the bot's job is to run it and say what it printed. Not
+    to quote a policy at the human who owns the machine.
+    """
+    desc = _description()
+    assert "OPERATOR asks" in desc, (
+        "the description does not say what happens when the operator "
+        "asks for a command that needs root")
+    assert "the order" in desc.lower(), (
+        "the description does not say that the operator's request is "
+        "the order to follow")
+    assert "do not refuse it" in desc, (
+        "the description does not say that the bot does not refuse the "
+        "operator's order")
+
+
+def test_the_description_says_to_install_a_missing_tool():
+    """The other half of the same defect.
+
+    Nothing told the model that a missing standard tool is to be
+    INSTALLED. So a model that had been told sudo is off the table had
+    exactly one way left to answer "ping this host": write a ping in
+    Python. The container is disposable; the package is one command.
+    """
+    desc = _description()
+    assert "sudo apt-get install -y" in desc, (
+        "the description does not say HOW to install a missing tool")
+    assert "Do NOT write your own version of a standard tool" in desc, (
+        "the description does not say that a hand-written version of a "
+        "standard tool is the wrong answer")
+
+
 def test_the_stdin_trap_is_gone_and_the_warning_went_with_it():
     """The side-car fixed it in v2.10.2; the bot must not teach it.
 

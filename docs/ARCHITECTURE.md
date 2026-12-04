@@ -299,6 +299,13 @@ code path in the entire bot**. The defence layers are:
      The agent's own process runs as uid 1000 and the container drops SYS_ADMIN, so there are no mounts and no namespaces to be had from inside.
 
      The privilege mode is ON: a command may become root inside the container, so the container is the perimeter and what is inside it is the blast radius.
+
+     The policy the model reads lives in the same module (`SUDO_POLICY`),
+     and it is the one the model believes: sudo works, the policy is about
+     the bot's own initiative, and the operator's order to run a root
+     command is an order to follow. A sentence the model reads that
+     forbids what the code allows is a wall the code never put up -- see
+     `docs/CODEBOOK.md` X-36.
   6. **AGENT_STACK_TOKEN bearer auth** between the bot and the
      sandbox side-car. A leaked token is the only way for an
      attacker to reach the sandbox without going through the

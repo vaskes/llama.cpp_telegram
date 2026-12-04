@@ -141,6 +141,11 @@ ALLOWED = [
     "python3 -c \"print(1)\"",
     "apt-get install -y curl",
     "sudo apt-get update",
+    # The operator's own scenario, 2026-12-04: he asked for ping, and
+    # the bot refused to install it and wrote a ping in Python instead.
+    # The policy allowed the install all along -- the sentence the model
+    # reads did not.
+    "sudo apt-get install -y iputils-ping",
     "cat /workspace/README.md",
     "git clone git@github.com:vaskes/llama.cpp_telegram.git /workspace/repo",
     "curl -s https://example.com/page.html",
