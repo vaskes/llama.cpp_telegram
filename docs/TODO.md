@@ -34,7 +34,7 @@
 | Production interpreter | Python **3.11** (`telegram-bot/Dockerfile` pins `python:3.11-slim`) |
 | Production modules | the top-level modules of `telegram-bot/` -- the map and the count are in `docs/ARCHITECTURE.md`, recomputed from the tree by `tests/test_docs_current.py` (plus `personal_tools/`, `prompt_text/`, `commands/`) -- the sandbox contract lives in `personal_tools/`, so the top-level count does not move for that |
 | In-tree selftest | `selftest.py` (239 lines) + 7 leaf modules, `_selftest` = 111 lines |
-| Open review cycle | none — the cycle of the TODO's code items (6 to 10) closed on 2026-10-27, the operator answered the four open questions on 2026-10-28, and the refusal list is in production since 2026-10-28 (`v0.15.1-stable`). What is left is the measurement backlog and the CI job that would run the harnesses. **The measurement backlog is closed** (2026-10-29): the "five harnesses that still measure nothing" is corrected here -- a scanner that reads every shape the harnesses use finds **720 anchors, 0 dead** (it found 39 dead anchors and 17 unreadable ones before), and a refused or invalid mutation now **fails the run** in all 37 harnesses instead of being counted, printed and ignored. **The CI job now exists** (2026-10-29, `.github/workflows/mutation-nightly.yml`): it builds the test image and runs one harness per night, rotating, so a full cycle takes about a month -- the cheap freshness half was already in the pytest job. The one harness that needs the production host carries a `REQUIRES_HOST` marker and stays a manual run |
+| Open review cycle | none — the cycle of the TODO's code items (6 to 10) closed on 2026-10-27, the operator answered the four open questions on 2026-10-28, and the refusal list is in production since 2026-10-28 (`v0.15.1-stable`). What is left is the measurement backlog and the CI job that would run the harnesses. **The measurement backlog is closed** (2026-10-29): the "five harnesses that still measure nothing" is corrected here -- a scanner that reads every shape the harnesses use finds **739 anchors, 0 dead** (it found 39 dead anchors and 17 unreadable ones before), and a refused or invalid mutation now **fails the run** in all 38 harnesses instead of being counted, printed and ignored. **The CI job now exists** (2026-10-29, `.github/workflows/mutation-nightly.yml`): it builds the test image and runs one harness per night, rotating, so a full cycle takes about a month -- the cheap freshness half was already in the pytest job. The one harness that needs the production host carries a `REQUIRES_HOST` marker and stays a manual run |
 
 The numbers in `TECH-DEBT.md` are `splitlines()`-based and are recomputed by
 `tests/test_tech_debt_index.py`, which fails if they go stale.
@@ -154,6 +154,49 @@ until then a subagent is a cost with nothing behind it.
 These are not forgotten; they are parked on a question only the operator
 can answer, or on a deploy that has not run yet. Each one records the
 decision that unblocks it.
+
+### The chat went quiet for nine minutes — the bot was working, and the chat could not tell
+
+**Status:** the pulse shipped in `v0.43.0-stable` (2026-12-04). What is
+still open are the two knobs around it, and both are the operator's.
+
+**Measured, 2026-12-04.** The operator wrote that the bot "hangs on
+reasoning": the engine does nothing, the resources are free, ten minutes
+pass, no answer comes. The engine was not stuck — it was never asked. The
+turn ran 16:09:04 → 16:23:13, nineteen iterations with tool calls in them.
+The engine's `done` came at 16:15:23 and the next request at 16:24:39:
+**9 min 16 s in which the engine was not asked anything at all.** The
+side-car wrote the reason down itself: `exec … duration_ms=556038 exit=0`.
+The command was `git clone` from the Gitea at `192.168.10.6:3000` plus a walk
+over every revision; it worked, and Gitea was slow that minute — the same
+steps today take 2 s (clone 0 s, 9 revisions, 148 files).
+
+The chat could not tell "working" from "hung": the reasoning bubble grows
+while the model is generating and stops growing the moment a tool starts.
+So the bubble now carries a pulse — `⏳ bash_command is running (3m 12s)`,
+refreshed every 25 s. CODEBOOK 3.27 (X-37); `tests/test_tool_pulse.py` (9);
+the harness `scripts/mutation_harness_tool_pulse.py` (11 mutations).
+
+**Open 1 — the exec ceiling is an hour, and it is the operator's setting.**
+`EXEC_TIMEOUT_SECONDS = 3600` on the side-car (`AGENT_EXEC_TIMEOUT`), and
+the bot's own client waits 3630 s. The operator's ruling of 2026-10-27 was
+that a command must be able to run for an hour: he measured a command cut
+off at a minute and lost the output it had already produced.
+
+**Recommendation: 15 minutes.** The nine-minute clone of the incident fits
+inside it, and a command that has not finished in fifteen minutes is almost
+always a command waiting for a network that is not coming back. Changing it
+touches three places — the side-car's env, the contract the model is shown
+(`sandbox_contract.py` says what the model is promised) and a tripwire that
+holds the two ends of that promise together.
+
+**Open 2 — Stop does not interrupt a running sandbox command.** The abort
+event is checked between iterations, so a command already running in the
+side-car keeps running until it finishes or the exec ceiling kills it: the
+turn ends, the command does not. Fixing it means kill-semantics in the
+side-car, and the risk is an orphaned command inside the sandbox's tmux
+session. **Deliberately not in this wave** — the pulse makes the wait
+visible, and a wrong kill is worse than a slow command.
 
 ### The chat got a wall of console noise — the fix is in the repository; the deploy has not run
 
@@ -433,7 +476,7 @@ true here and are not true any more:
   the umbrella form, the per-feature form with and without an expected
   count, the dispatch-split form with its literal patterns, and the
   readme-claims harness that builds its mutations from the tree -- finds
-  **720 anchors, 0 dead**. The first pass of the scanner read two shapes
+  **739 anchors, 0 dead**. The first pass of the scanner read two shapes
   of six and called the rest "unknown", which is "not measured", not "in
   order"; the count is the second pass, and it is recomputed whenever a
   harness joins the collection.
@@ -447,7 +490,7 @@ true here and are not true any more:
 **The cheap half of the CI job is in the tree** (`19044a2`): the
 freshness tripwire the TODO named as the alternative -- a check that
 goes red when a harness's pattern stops matching its tree -- runs on
-every pytest now, in a second, and covers 720 anchors. What is left
+every pytest now, in a second, and covers 739 anchors. What is left
 is the expensive half: a job that actually *runs* the harnesses and
 sees the mutations caught.
 

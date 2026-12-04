@@ -2547,6 +2547,76 @@ command — is not a refused class.
 
 ---
 
+### 3.27 A wait the user cannot see is a wait the user cannot check
+
+**X-37 — While a tool runs, the chat says what is running and for how long; a silent wait is not a wait the user can check.** `AUTO`
+`tests/test_tool_pulse.py`, `tests/test_c4_thinking.py`.
+
+On 2026-12-04 the operator wrote that the bot "hangs on reasoning": the engine
+does nothing, the resources are free, ten minutes pass, no answer comes. The
+measurement said something else, and the measurement is what this rule is built
+on. The turn ran from 16:09:04 to 16:23:13 — nineteen iterations, tool calls in
+most of them. The engine finished at 16:15:23 and the next request came at
+16:24:39: **9 minutes 16 seconds in which the engine was not asked anything
+at all**. The side-car wrote the reason down itself:
+`exec … duration_ms=556038 exit=0` — nine minutes and sixteen seconds, exit 0.
+The command was `git clone http://192.168.10.6:3000/dima/dima.git` plus a walk
+over every revision. It worked. It was slow, and Gitea was slow that minute:
+the same steps today take two seconds (clone 0 s, 9 revisions, 148 files).
+
+So nothing hung. And that is exactly the defect: **the chat could not tell
+"working" from "hung".** The reasoning bubble grows while the model is
+generating and stops growing the moment a tool starts, so the only sign of
+life was the engine's activity — and the engine was idle on purpose. The
+operator's two instruments were the ⏹ button (which does not interrupt a
+running sandbox command) and patience.
+
+The rule: **while a tool runs, the bubble says so.** The tool's name and the
+elapsed time, on a slow clock:
+
+```
+⏳ bash_command is running (3m 12s)
+```
+
+What it is not — each of these is a tripwire, not a preference:
+
+  * **not the command's text.** The bubble is a status line, and the command
+    goes to the chat with the console output it produced, which is where it has
+    always gone. A status line in a group chat must not carry a command;
+  * **not a replacement for the reasoning.** The status is ADDED to the body,
+    and the body is trimmed from the FRONT — so the status survives the trim,
+    and it counts against the 4096-byte budget. A status that pushed the
+    message past Telegram's limit would take the edit down with it, and the
+    bubble would go dark exactly when it matters;
+  * **not a ticker that outlives the work.** The pulse stops the moment the
+    tool returns. A bubble that keeps counting after the answer is a lie;
+  * **not a line in a silent turn.** A message addressed to another human in a
+    group gets no status line at all — T65.1 still holds;
+  * **not a change to the tool's result.** The pulse is a side effect. The
+    result comes back exactly as it was, and a failing tool still fails.
+
+Two clocks, on purpose: the pulse refreshes every 25 seconds (the thinking
+throttle accepts one edit every five, so a faster pulse would spend the
+budget on the pulse) and the elapsed time is written the way a person reads
+it at a glance — `5s`, `1m 05s`, `1h 02m`.
+
+Checked by `tests/test_tool_pulse.py` (9): the bubble carries the pulse and
+names the tool; the reasoning survives on the bubble; the pulse stops when the
+tool returns; a failing tool still raises and still stops the pulse; no
+bubble, no pulse; a silent turn gets none; the elapsed time is in human
+units; the status counts against the payload budget. The mutation harness
+`scripts/mutation_harness_tool_pulse.py` carries all six defects — group A
+(the behaviour) and group B (the tripwire gone together with it).
+
+What this rule does NOT do: it does not shorten the work and it does not
+interrupt it. The exec ceiling is still an hour
+(`EXEC_TIMEOUT_SECONDS = 3600`), and the Stop button still cannot interrupt
+a running sandbox command. Both are settings and both are the operator's —
+§3.12 — but the ceiling the operator chooses is a ceiling on WORK, and this
+rule is about what the chat says while the work runs.
+
+---
+
 ## 4. Rules for the reviewer and the harness
 
 These are the ones that cost me personally, three waves running. They are about
@@ -2802,8 +2872,9 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_file_door_route.py` | 19 | The model is told which tool reads a file: the door is named in the system prompt, a door the chat does not have is not named, and the server decides whether a file fits |
 | `test_t69_personality.py` | 31 | The persona is the operator's file: no character by default, a role without a biography, and nothing invented |
 | `test_prompts.py` | 19 | The prompt's text is pinned, and the policy sections survive any rewording |
+| `test_tool_pulse.py` | 9 | The bubble says what is running and for how long -- and stops saying it the moment the work is done |
 
-198 test files in total; the table above is the ones that guard a rule in
+199 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
 
 **One known deliberate bypass:** the ruff CI job is advisory and does not gate

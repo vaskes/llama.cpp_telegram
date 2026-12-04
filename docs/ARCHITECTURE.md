@@ -56,7 +56,7 @@ telegram-bot/
     └── file_upload.py    # the file door: push bytes in, never overwrite
 ```
 
-67 top-level modules, 198 test files. The size of the suite is the
+67 top-level modules, 199 test files. The size of the suite is the
 README's badge — one number, one place, recomputed from the tree by
 `tests/test_readme_release_claims.py`; CI collects the same suite minus
 the sandbox-marked file, which it excludes by name.
@@ -74,7 +74,7 @@ tests, none of which build a full `call_llama`.
   llm_dispatch.py       494  DispatchDeps, ToolExecution, result_is_empty, _entry, execute_tool, _execute_bash, _execute_send_file, _execute_mcp, unavailable_tool_message, _finish
   llm_endpoint.py       281  engine_post, engine_get, engine_stream, active_url, endpoints, set_endpoints, reset_endpoints
   llm_finish.py         166  Ending, _answer_dict, finish_without_tool_calls, refuse_hallucinated_tools, finish_fallback_empty
-  llm_iteration.py      598  IterationResult, ToolLoop, tool_result_content, _scrub_sse_dict, _has_tool_calls
+  llm_iteration.py      640  IterationResult, ToolLoop, tool_result_content, _scrub_sse_dict, _has_tool_calls
   llm_json.py            53  scrub_surrogates, dumps_body
   call_llama.py         401  call_llama
   llm_loop_guard.py     185  Nudge, Abort, LoopGuard
@@ -90,7 +90,7 @@ tests, none of which build a full `call_llama`.
   llm_files.py            219  send_files, deliver_staged
   llm_staged.py            119  StagedFile, stage, take, discard, staged_count, clear_all
   llm_request.py        161  StreamAccumulators, build_request_body, log_request_shape
-  llm_thinking.py       147  ThinkingThrottle, push_thinking, close_thinking
+  llm_thinking.py       230  ThinkingThrottle, push_thinking, close_thinking, format_elapsed, pulse_line, pulse_while_waiting
   llm_toolargs.py       215  ArgsOk, ArgsRejected, _rejection, parse_tool_args
   llm_toolcalls.py      117  NormalizedToolCalls, normalize_tool_calls, reject_unknown_names
   llm_tools.py          485  _bash_command_tool_enabled, fetch_tools_from_llama, merge_tools, build_tool_defs, file_door_names
@@ -168,6 +168,43 @@ The cycle:
      → hallucination abort, return content or reasoning tail
 6. Return content as the reply
 ```
+
+### The chat says what is running
+
+A tool call is not the model. The model asks; the sandbox answers, and
+the answer can take minutes — measured on production, 2026-12-04: a
+`git clone` from a slow Gitea took 9 min 16 s (`duration_ms=556038`,
+exit 0). For all of that time the engine is idle, by design: it has
+already handed the work over, and there is nothing left for it to do.
+
+So the loop does not wait in silence. While a tool runs, the thinking
+bubble carries a pulse — the tool's name and the elapsed time — on a
+slow clock:
+
+```
+⏳ bash_command is running (3m 12s)
+```
+
+`llm_thinking.pulse_while_waiting` owns the line and the clock;
+`ToolLoop._await_tool` owns the wiring. The tool runs as a task, the
+pulse runs beside it, and the pulse is cancelled and awaited in the
+`finally` — so a bubble that keeps ticking after the work is done is
+impossible by construction, not by good intentions.
+
+Three properties the pulse does not break:
+
+  * the tool's result comes back exactly as it was — the pulse is a side
+    effect, not a wrapper, and a failing tool still fails;
+  * the status is ADDED to the reasoning and counted against the
+    4096-byte payload budget, so the bubble cannot be pushed past
+    Telegram's limit by the very line that is supposed to keep it
+    visible;
+  * a silent turn — a message addressed to another human in a group —
+    gets no status line at all.
+
+The command's text is deliberately NOT in the pulse. The command goes to
+the chat with the console output it produced, which is where it has
+always gone; a status line in a group chat must not carry a command.
 
 ## Tools the bot can execute
 

@@ -8,14 +8,68 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.42.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.43.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.43.0-stable`.** The next cycle starts here.
+
+## [v0.43.0-stable] — 2026-12-04 — The chat says what is running
+
 **After `v0.42.0-stable`.** The next cycle starts here.
+
+### Nine minutes of silence, and the bot was working the whole time
+
+On 2026-12-04 the operator wrote that the bot hangs on reasoning: the engine
+does nothing, the resources are free, ten minutes pass, and no answer comes.
+
+Nothing hung. The engine was not asked anything for **9 minutes 16 seconds** —
+it had already handed the work to the sandbox and was waiting, by design. The
+side-car's own number says so: `exec … duration_ms=556038 exit=0`. The
+command was a `git clone` from a slow Gitea plus a walk over every revision.
+It finished successfully — and the same steps take two seconds today.
+
+The defect was not the hang. It was that **the chat could not tell "working"
+from "hung"**: the reasoning bubble grows while the model is generating and
+stops growing the moment a tool starts, so the only other sign of life was
+the engine's activity — which was idle on purpose. The operator's two
+instruments were the ⏹ button (which does not interrupt a running sandbox
+command) and patience.
+
+So the bubble now carries a pulse while a tool runs:
+
+```
+⏳ bash_command is running (3m 12s)
+```
+
+* the tool's **name** and the **elapsed time**, refreshed every 25 seconds;
+* the reasoning **stays on the bubble** — the status is ADDED to it, and it
+  counts against the 4096-byte budget, so the bubble cannot be pushed past
+  Telegram's limit by the very line that is meant to keep it visible;
+* the pulse **stops the moment the tool returns**. A bubble that keeps
+  ticking after the work is done is a lie;
+* the tool's **result comes back exactly as it was**, and a failing tool
+  still fails — the pulse is a side effect, not a wrapper;
+* a **silent turn** — a message addressed to another human in a group — gets
+  no status line at all;
+* the **command's text is deliberately not in the pulse**: the command goes to
+  the chat with the console output it produced, which is where it has always
+  gone. A status line in a group chat must not carry a command.
+
+CODEBOOK 3.27 (X-37). The tripwires are `tests/test_tool_pulse.py` (9) and
+`tests/test_c4_thinking.py`; the mutation harness
+`scripts/mutation_harness_tool_pulse.py` carries all six defects — group A
+(the behaviour) and group B (the tripwire gone together with it).
+
+**Two knobs are still the operator's**, and this release does not touch them.
+The exec ceiling is an hour (`EXEC_TIMEOUT_SECONDS = 3600`); the
+recommendation in the TODO is 15 minutes, and the nine-minute clone of the
+incident fits inside it. And the Stop button still does not interrupt a
+command that is already running in the sandbox — the abort is seen between
+iterations, so the turn ends and the command does not.
 
 ## [v0.42.0-stable] — 2026-12-04 — The operator's order is the order
 
