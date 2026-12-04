@@ -322,3 +322,67 @@ async def test_the_plain_messages_keep_no_parse_mode(update):
     sent = update.message.sent
     assert len(sent) == 1
     assert sent[0]["kwargs"].get("parse_mode") is None
+
+
+# --- the escaped measurement (production, 2026-12-04) ------------------
+
+def test_a_block_that_only_fits_before_it_is_escaped_stays_literal():
+    """The production case, 2026-12-04.
+
+    A code block whose body is full of `&` and `<` is SHORTER before it
+    is escaped and up to five times longer after: `&` becomes `&amp;`.
+    The check that decides whether the block becomes a `<pre>` measured
+    the body BEFORE the escaping, and the message was built from the
+    body AFTER it -- so the `<pre>` outgrew the message it was meant to
+    fit in, the splitter cut it in half, and Telegram refused the whole
+    message: "Can't parse entities: unclosed start tag at byte offset
+    5615". The user got nothing at all.
+
+    So the block is measured the way it is sent: escaped.
+    """
+    body = "&" * 1501
+    limit = chat_utils.TELEGRAM_TEXT_CHUNK
+    assert len(body) < limit, "the case needs a body that fits raw"
+    assert len(telegram_format.escape_html(body)) > limit, (
+        "the case needs a body that does not fit once it is escaped")
+
+    html = telegram_format.render_html("```sql\n" + body + "\n```")
+    assert "<pre>" not in html, (
+        "the block was converted even though it does not fit once it "
+        "is escaped -- the message it produces is longer than the "
+        "limit, and Telegram refuses it")
+    assert "```" in html, "the block stays the way it came"
+
+
+def test_no_chunk_of_an_answer_is_ever_unbalanced():
+    """The invariant, over the shapes that broke on production.
+
+    A chunk with half a `<pre>` is a message Telegram refuses, and a
+    refused message is a lost answer -- the whole turn, rolled back,
+    and a notice that says the bot broke. So every shape is rendered,
+    split, and checked: every chunk carries whole elements, and every
+    chunk fits.
+    """
+    shapes = [
+        # the production shape: a block that only fits before it is escaped
+        "```sql\n" + "&" * 1501 + "\n```",
+        # the same block, pushed over the limit by the prose before it
+        "prose " * 500 + "```sql\n" + "&" * 1501 + "\n```",
+        # the same block, with a tail after it
+        "```sql\n" + "&" * 1501 + "\n```" + "tail " * 2000,
+        # a block that grows a little, and one that grows a lot
+        "```sql\n" + "a & b " * 900 + "\n```",
+        "```sql\n" + "<tag> " * 900 + "\n```",
+        # two blocks: the small one converted, the growing one literal
+        "```sql\n" + "x\n```\n\n```sql\n" + "&" * 1501 + "\n```",
+    ]
+    for shape in shapes:
+        html = telegram_format.render_html(shape)
+        pieces = telegram_format.split_html(html, chat_utils.TELEGRAM_TEXT_CHUNK)
+        assert pieces, "the shape produced no chunk at all"
+        for piece in pieces:
+            assert len(piece) <= chat_utils.TELEGRAM_TEXT_CHUNK, (
+                f"a chunk of {len(piece)} characters does not fit Telegram")
+            for tag in ("pre", "code", "b"):
+                assert piece.count(f"<{tag}>") == piece.count(f"</{tag}>"), (
+                    f"a chunk has an unbalanced <{tag}>: {piece[:80]!r}")

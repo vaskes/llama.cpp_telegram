@@ -63,6 +63,7 @@ log = get_logger(__name__)
 
 
 from telegram import Update
+from telegram.error import BadRequest
 import time
 from telegram.ext import ContextTypes
 
@@ -82,7 +83,7 @@ from chat_utils import (
     _is_group_chat, _parse_subtalk_arg, _parse_topic_arg, _rate_limit_send,
     TELEGRAM_TEXT_CHUNK,
 )
-from telegram_format import render_html, split_html
+from telegram_format import html_to_plain, render_html, split_html
 from access import (
     _check_user_slot, _is_reply_to_other_user, _should_mute_in_group,
     is_authorized, real_reply_to, reject_if_unauthorized,
@@ -224,6 +225,36 @@ def _turn_ids(update: Update, chat_id) -> str:
     )
 
 
+# === _send_chunk ===
+
+
+async def _send_chunk(update, chunk):
+    """Send one chunk of the answer, and fall back to plain text.
+
+    Telegram rejects a message whose HTML does not parse, and the
+    rejection arrives as `BadRequest`. That is the bot's own formatting
+    bug, not the user's problem: the turn is rolled back and the user
+    gets "something broke on the bot's side" instead of the answer. The
+    same text without the markup is always a valid message, so a
+    formatting bug must cost the formatting, not the answer.
+
+    Measured on production, 2026-12-04: a code block whose escaped body
+    outgrew the message limit was cut inside the `<pre>`, and Telegram
+    answered "Can't parse entities: unclosed start tag at byte offset
+    5615". The whole turn was lost, and the chat showed the failure
+    notice instead of the answer.
+    """
+    try:
+        return await send_reply(update, chunk, strip=False, parse_mode="HTML")
+    except BadRequest as exc:
+        if "can't parse entities" not in str(exc).lower():
+            raise
+        plain = html_to_plain(chunk)
+        log.warning(f"[ERR send] Telegram refused the HTML ({exc}); "
+                    f"sending the same text as plain, {len(plain)} characters")
+        return await send_reply(update, plain, strip=False)
+
+
 # === _send_answer_text ===
 
 
@@ -271,7 +302,7 @@ async def _send_answer_text(update: Update, text: str):
         # strip=False: a chunk trimmed at the boundary loses the space
         # between the last word of this chunk and the first word of the
         # next one.
-        sent = await send_reply(update, chunk, strip=False, parse_mode="HTML")
+        sent = await _send_chunk(update, chunk)
         if sent is not None:
             remember_answer(chat_id, sent.message_id, group)
 
@@ -569,7 +600,10 @@ async def _reply(update, text, **kwargs):
     RetryAfter is different and still retries: a 429 is Telegram
     saying "not yet", and the message was NOT accepted.
     """
-    from telegram.error import BadRequest, RetryAfter, TimedOut
+    # BadRequest is imported at module level: the send path catches it
+    # to fall back to plain text, and a name that is only bound inside
+    # this function is a NameError waiting for the first refusal.
+    from telegram.error import RetryAfter, TimedOut
     if _is_group_chat(update):
         kwargs.setdefault('message_thread_id', update.message.message_thread_id)
     last_err = None

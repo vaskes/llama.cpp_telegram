@@ -102,7 +102,7 @@ SPLIT_LOOP = """    for chunk in chunks:
         # strip=False: a chunk trimmed at the boundary loses the space
         # between the last word of this chunk and the first word of the
         # next one.
-        sent = await send_reply(update, chunk, strip=False, parse_mode="HTML")
+        sent = await _send_chunk(update, chunk)
 """
 
 # (name, expectation, [(path, pattern, replacement, expected_sites)])
@@ -122,9 +122,14 @@ MUTATIONS = [
          "TELEGRAM_TEXT_CHUNK = 100000\n", 1),
     ]),
     ("the piece is trimmed at the boundary", "CAUGHT", [
+        # The trim moved into `_send_chunk` on 2026-12-04, when the
+        # chunk got a plain-text fallback: the loop sends the chunk, and
+        # the helper decides how. The behaviour being broken is the
+        # same one -- a chunk trimmed at the boundary loses the space
+        # between the last word of this chunk and the first of the next.
         (HANDLERS,
-         r"        sent = await send_reply\(update, chunk, strip=False, parse_mode=\"HTML\"\)\n",
-         "        sent = await send_reply(update, chunk, parse_mode=\"HTML\")\n", 1),
+         r"        return await send_reply\(update, chunk, strip=False, parse_mode=\"HTML\"\)\n",
+         "        return await send_reply(update, chunk, parse_mode=\"HTML\")\n", 1),
     ]),
     ("the photo handler sends the answer on its own", "CAUGHT", [
         (HANDLERS,

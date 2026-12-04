@@ -81,10 +81,14 @@ text written for a person, with no markup to render.
 """
 from __future__ import annotations
 
+import html
+import re
+
 from chat_utils import TELEGRAM_TEXT_CHUNK
 
 __all__ = [
     "escape_html",
+    "html_to_plain",
     "render_html",
     "split_html",
 ]
@@ -385,12 +389,23 @@ def render_html(text: str, limit: int = TELEGRAM_TEXT_CHUNK) -> str:
         newline = body.find("\n")
         if newline >= 0:
             body = body[newline + 1:]
-        if len(body) + _TAG_OVERHEAD > limit:
+        escaped = escape_html(body)
+        if len(escaped) + _TAG_OVERHEAD > limit:
             # Too big for one message: leave it the way it came, so the
             # splitter can cut it into pieces that fit.
+            #
+            # The length that matters is the ESCAPED one. A body of
+            # SQL, VBA or XML is full of & and < and >, and escaping
+            # them grows it by up to five times: & becomes &amp;. The
+            # check used to measure the RAW body and emit the escaped
+            # one, so a `<pre>` could outgrow the message it was meant
+            # to fit in, the splitter cut it in half, and Telegram
+            # refused the whole message -- "Can't parse entities:
+            # unclosed start tag at byte offset 5615" -- and the user
+            # got nothing. Measured on production, 2026-12-04.
             out.append(escape_html(text[start:end]))
         else:
-            out.append("<pre>" + escape_html(body) + "</pre>")
+            out.append("<pre>" + escaped + "</pre>")
         cursor = end
     out.append(_render_prose(text[cursor:], limit))
     return "".join(out)
@@ -441,3 +456,22 @@ def split_html(html: str, limit: int) -> list[str]:
     if rest.strip():
         pieces.append(rest)
     return pieces
+
+#: The tags the renderer produces. The plain-text fallback drops them:
+#: a chunk Telegram refused is sent as the text behind the markup, and
+#: the user must not read "<pre>" as if the bot had written it.
+_TAGS_RE = re.compile(r"</?(?:pre|code|b)>")
+
+
+def html_to_plain(fragment: str) -> str:
+    """The text behind a rendered chunk: no tags, entities resolved.
+
+    The fallback for a message Telegram refuses to parse. The chunk is
+    markup the bot wrote, so sending it as it is would put "<pre>" in
+    front of the user's eyes; sending the text behind it delivers the
+    answer with the formatting lost, which is a far smaller loss than
+    no answer at all.
+    """
+    if not fragment:
+        return ""
+    return html.unescape(_TAGS_RE.sub("", fragment))

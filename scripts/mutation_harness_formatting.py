@@ -67,6 +67,9 @@ IMAGE = os.environ.get("MUTATION_HARNESS_IMAGE", "")
 #: that no target can notice is a mutation that proves nothing.
 TARGETS = [
     "tests/test_telegram_code_formatting.py",
+    # The plain-text fallback: the last line of defence when the
+    # renderer produces markup Telegram refuses.
+    "tests/test_telegram_html_fallback.py",
     # The inline code: the same formatter, one more shape of it.
     "tests/test_telegram_inline_code.py",
     # The bold: the same formatter again, and the case the operator
@@ -90,6 +93,7 @@ FORMAT = ROOT / "telegram-bot" / "telegram_format.py"
 TEST_FORMAT = ROOT / "tests" / "test_telegram_code_formatting.py"
 TEST_INLINE = ROOT / "tests" / "test_telegram_inline_code.py"
 TEST_BOLD = ROOT / "tests" / "test_telegram_bold.py"
+TEST_FALLBACK = ROOT / "tests" / "test_telegram_html_fallback.py"
 
 # (name, expectation, [(path, pattern, replacement, expected_sites)])
 #
@@ -123,7 +127,10 @@ MUTATIONS = [
          "        if end < 0:\n            end = len(text)\n", 1),
     ]),
     ("a code block bigger than a message is converted anyway", "CAUGHT", [
-        (FORMAT, r"        if len\(body\) \+ _TAG_OVERHEAD > limit:\n",
+        # The body is measured ESCAPED: escaping a body full of `&` and
+        # `<` grows it by up to five times, and the message carries the
+        # escaped one. (Measured on production, 2026-12-04.)
+        (FORMAT, r"        if len\(escaped\) \+ _TAG_OVERHEAD > limit:\n",
          "        if False:\n", 1),
     ]),
     ("the splitter cuts an element in half", "CAUGHT", [
@@ -151,7 +158,7 @@ MUTATIONS = [
     ]),
     ("the code inside a fenced block is converted again", "CAUGHT", [
         (FORMAT,
-         r'out\.append\("<pre>" \+ escape_html\(body\) \+ "</pre>"\)',
+         r'out\.append\("<pre>" \+ escaped \+ "</pre>"\)',
          'out.append("<pre>" + _render_prose(body, limit) + "</pre>")', 1),
     ]),
     ("the splitter does not protect the inline code", "CAUGHT", [
@@ -194,6 +201,26 @@ MUTATIONS = [
         (FORMAT,
          r'_ELEMENTS = \(\("<pre>", "</pre>"\), \("<code>", "</code>"\), \("<b>", "</b>"\)\)',
          '_ELEMENTS = (("<pre>", "</pre>"), ("<code>", "</code>"))', 1),
+    ]),
+
+    # --- the escaped measurement, and the fallback (2026-12-04) ------
+    # The block is measured the way it is SENT: escaped. A body full
+    # of `&` and `<` grows by up to five times when it is escaped, so a
+    # block that fitted raw could outgrow the message, the splitter cut
+    # it inside the `<pre>`, and Telegram refused the whole message --
+    # "Can't parse entities: unclosed start tag at byte offset 5615".
+    ("the block is measured before it is escaped", "CAUGHT", [
+        (FORMAT,
+         r"if len\(escaped\) \+ _TAG_OVERHEAD > limit:",
+         "if len(body) + _TAG_OVERHEAD > limit:", 1),
+    ]),
+    # And the fallback: a message Telegram refuses goes out again as
+    # plain text, so a formatting bug costs the formatting and not the
+    # answer.
+    ("the plain fallback is gone", "CAUGHT", [
+        (HANDLERS,
+         r"not in str\(exc\)\.lower\(\):",
+         "not in str(exc).lower() or True:", 1),
     ]),
 
     # --- group B: the tripwires ------------------------------------
@@ -256,9 +283,62 @@ MUTATIONS = [
         (TEST_BOLD,
          r"(?m)^async def test_the_answer_goes_out_with_the_bold_element\(update\):\n",
          "async def test_the_answer_goes_out_with_the_bold_element(update):\n    return\n", 1),
+        # The fallback file checks the parse mode too: the refusal only
+        # happens if the first send carries one.
+        (TEST_FALLBACK,
+         r"(?m)^async def test_a_refused_html_message_goes_out_as_plain_text\(\):\n",
+         "async def test_a_refused_html_message_goes_out_as_plain_text():\n    return\n", 1),
+        (TEST_FALLBACK,
+         r"(?m)^async def test_the_plain_fallback_keeps_the_text_the_user_asked_for\(\):\n",
+         "async def test_the_plain_fallback_keeps_the_text_the_user_asked_for():\n    return\n", 1),
+        (TEST_FALLBACK,
+         r"(?m)^async def test_the_plain_fallback_does_not_show_the_markup\(\):\n",
+         "async def test_the_plain_fallback_does_not_show_the_markup():\n    return\n", 1),
+        (TEST_FALLBACK,
+         r"(?m)^async def test_the_answer_is_remembered_after_the_fallback\(\):\n",
+         "async def test_the_answer_is_remembered_after_the_fallback():\n    return\n", 1),
+        (TEST_FALLBACK,
+         r"(?m)^async def test_a_refusal_that_is_not_a_parse_error_is_not_swallowed\(\):\n",
+         "async def test_a_refusal_that_is_not_a_parse_error_is_not_swallowed():\n    return\n", 1),
         (HANDLERS,
          r'await send_reply\(update, chunk, strip=False, parse_mode="HTML"\)',
          'await send_reply(update, chunk, strip=False, parse_mode=None)', 1),
+    ]),
+    # The escaped measurement: every tripwire that guards it is
+    # silenced, and the measurement goes back to the raw body. The
+    # suite has to go green -- that is the proof that the tripwire was
+    # the thing catching it.
+    ("the tripwires are gone, and the block is measured before it is "
+     "escaped", "SURVIVED", [
+        (TEST_FORMAT,
+         r"(?m)^def test_a_block_that_only_fits_before_it_is_escaped_stays_literal\(\):\n",
+         "def test_a_block_that_only_fits_before_it_is_escaped_stays_literal():\n    return\n", 1),
+        (TEST_FORMAT,
+         r"(?m)^def test_no_chunk_of_an_answer_is_ever_unbalanced\(\):\n",
+         "def test_no_chunk_of_an_answer_is_ever_unbalanced():\n    return\n", 1),
+        (FORMAT,
+         r"if len\(escaped\) \+ _TAG_OVERHEAD > limit:",
+         "if len(body) + _TAG_OVERHEAD > limit:", 1),
+    ]),
+    # The fallback: every tripwire that guards it is silenced, and the
+    # refusal is not caught any more.
+    ("the tripwires are gone, and the plain fallback is gone",
+     "SURVIVED", [
+        (TEST_FALLBACK,
+         r"(?m)^async def test_a_refused_html_message_goes_out_as_plain_text\(\):\n",
+         "async def test_a_refused_html_message_goes_out_as_plain_text():\n    return\n", 1),
+        (TEST_FALLBACK,
+         r"(?m)^async def test_the_plain_fallback_keeps_the_text_the_user_asked_for\(\):\n",
+         "async def test_the_plain_fallback_keeps_the_text_the_user_asked_for():\n    return\n", 1),
+        (TEST_FALLBACK,
+         r"(?m)^async def test_the_plain_fallback_does_not_show_the_markup\(\):\n",
+         "async def test_the_plain_fallback_does_not_show_the_markup():\n    return\n", 1),
+        (TEST_FALLBACK,
+         r"(?m)^async def test_the_answer_is_remembered_after_the_fallback\(\):\n",
+         "async def test_the_answer_is_remembered_after_the_fallback():\n    return\n", 1),
+        (HANDLERS,
+         r"not in str\(exc\)\.lower\(\):",
+         "not in str(exc).lower() or True:", 1),
     ]),
     # The inline code: every tripwire that guards it is silenced, and
     # the conversion is broken. The suite has to go green -- that is
