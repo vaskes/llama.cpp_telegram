@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/vaskes/llama.cpp_telegram?label=release)](../../releases)
 [![Tests: 3407](https://img.shields.io/badge/tests-3407-brightgreen)](tests/)
 
-> **Current stable: `v0.43.0-stable`** (2026-12-04).
+> **Current stable: `v0.43.0-stable`** (2026-12-04, commit `c370788`).
 > Pin to a tag — see the clone command below.
 >
 > ⚠️ **Do NOT `git clone <url>` without `--branch`.** The default
