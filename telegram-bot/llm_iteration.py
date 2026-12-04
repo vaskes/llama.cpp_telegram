@@ -32,6 +32,8 @@ carries the value. `is_terminal` is set by the exit site; it is never
 inferred from the value being empty, because an aborted turn is over
 and has no text. Same rule `NonStreamStep` and `StreamOutcome` carry.
 """
+import asyncio
+import contextlib
 import json
 import time
 from dataclasses import dataclass
@@ -54,7 +56,8 @@ from llm_nonstream import (classify_error, non_stream_iteration,
 from llm_request import (build_request_body, log_request_shape,
                          new_stream_accumulators)
 from llm_stream import stream_iteration
-from llm_thinking import push_thinking
+from llm_thinking import (PULSE_INTERVAL_SEC, pulse_while_waiting,
+                          push_thinking)
 from llm_toolargs import ArgsRejected, parse_tool_args
 from llm_toolcalls import normalize_tool_calls
 from llm_truncation import condense
@@ -174,6 +177,45 @@ class ToolLoop:
         if self.final_fallback:
             return self.final_fallback
         return ITERATION_LIMIT_MESSAGE
+
+    async def _await_tool(self, fn_name, args, deps,
+                          pulse_interval: float = PULSE_INTERVAL_SEC):
+        """Run the tool, and keep the chat alive while it runs.
+
+        A tool that takes minutes is not a failure. A chat that says
+        nothing for minutes IS: the user cannot tell "working" from
+        "hung", and the only way to find out is to wait -- or to press
+        Stop, which does not interrupt a running command either.
+
+        Measured on production, 2026-12-04: a tool call took 556038 ms
+        (the side-car's own number), the engine was idle the whole time,
+        and the chat showed a reasoning bubble that had stopped growing
+        the moment the tool started. So the bubble carries a pulse while
+        the tool runs -- its name and the elapsed time.
+
+        Two properties the pulse must not break: the tool's result comes
+        back exactly as it was (the pulse is a side effect, not a
+        wrapper), and the pulse stops the moment the tool returns (a
+        bubble that keeps ticking after the work is done is a lie).
+        """
+        if self.thinking_msg is None or self.silent:
+            return await execute_tool(fn_name, args, deps)
+        started = time.monotonic()
+        tool = asyncio.create_task(execute_tool(fn_name, args, deps))
+        pulse = asyncio.create_task(pulse_while_waiting(
+            body=self.accumulated_reasoning,
+            thinking_msg=self.thinking_msg,
+            throttle=self.throttle,
+            silent=self.silent,
+            tool_name=fn_name,
+            started_at=started,
+            interval=pulse_interval))
+        try:
+            return await tool
+        finally:
+            pulse.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await pulse
 
     async def run_one(self, iteration: int) -> IterationResult:
         """One iteration: ask the engine, then act on what it said.
@@ -461,7 +503,7 @@ class ToolLoop:
                                   if isinstance(args, dict) else str(args)))
             log.info(f"[tool] iter={iteration} call {fn_name}({args})")
 
-            outcome = await execute_tool(fn_name, args, deps)
+            outcome = await self._await_tool(fn_name, args, deps)
 
             if outcome.unavailable:
                 saw_unavailable_tool = True

@@ -351,10 +351,34 @@ def _call_llama():
 
 
 def test_call_llama_calls_execute_tool_and_nothing_else():
-    fn = _call_llama()
-    called = {c.func.id for c in ast.walk(fn)
+    """The seam moved one level down, and the rule moved with it.
+
+    `run_one` used to call `execute_tool` itself. It now calls
+    `ToolLoop._await_tool` -- where the pulse lives -- and that helper
+    is the one place in the tree that dispatches a tool. The rule is
+    unchanged: the tool goes through ONE seam, and the seam is the
+    loop's own module. So the check follows the call, and it also says
+    that there is exactly one such place -- a seam that quietly became
+    two is the failure this tripwire exists for.
+    """
+    called = {c.func.id for c in ast.walk(loop_tree())
               if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)}
-    assert "execute_tool" in called
+    assert "execute_tool" in called, (
+        "the loop no longer calls execute_tool -- the tool dispatch has "
+        "left the seam the rule names")
+
+    bot_dir = Path(__file__).resolve().parent.parent / "telegram-bot"
+    callers = set()
+    for path in sorted(bot_dir.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "execute_tool"):
+                callers.add(path.name)
+    assert callers == {"llm_iteration.py"}, (
+        f"execute_tool is called from {sorted(callers)} -- the tool "
+        "dispatch must have exactly one seam")
 
 
 def test_no_handler_body_is_left_inline():
