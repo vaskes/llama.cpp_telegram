@@ -8,14 +8,58 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.41.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.42.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.42.0-stable`.** The next cycle starts here.
+
+## [v0.42.0-stable] — 2026-12-04 — The operator's order is the order
+
 **After `v0.41.0-stable`.** The next cycle starts here.
+
+### The bot refused to install a package, and wrote a ping in Python instead
+
+On 2026-12-04 the operator asked the bot to ping a host. The bot refused — not
+because the sandbox said no, but because the tool description told it to.
+`SUDO_POLICY`, the one sentence the model reads inside the `bash_command`
+description, said "Do NOT use it for: anything that would need sudo". The model
+believed the sentence, quoted it back at the human who owns the machine, and
+then did the work itself: several hundred lines of Python, with the IP header
+summed by hand.
+
+The code was never the obstacle. `bash_policy.py` ALLOWS `apt-get install -y
+curl` and `sudo apt-get update` — they are in the ALLOWED list of
+`tests/test_bash_policy.py`. The policy in code said yes; the sentence the
+model reads said no. Two doors, one policy, and the model read the wrong one.
+
+So this release changes the sentence, and nothing else.
+
+* **sudo works.** The privilege mode is on, the container is the perimeter, and
+  that is a fact rather than a wall.
+* **the policy is about the bot's own initiative.** Do not reach for root when
+  the job does not need it.
+* **the operator's order is the order.** When the operator asks for a command
+  that needs root — installing a package, for instance — the bot runs it, says
+  what it printed, and does not substitute something else. A policy the
+  operator has not agreed to is not his policy.
+* **a missing standard tool is to be installed.** `sudo apt-get update &&
+  sudo apt-get install -y <package>` (or `pip install <package>`). A
+  hand-written reimplementation of a standard tool is worse on every count:
+  slower, less correct, and it hides the fact that the tool was never there.
+
+The destructive classes are untouched. `bash_policy.py` still refuses
+`rm -rf /`, the fork bomb, the credential reads and the rest, before the
+command leaves the process. What changed is the sentence that made the model
+refuse work the machine would have done in one command.
+
+CODEBOOK 3.26 (X-36). The tripwires are `tests/test_sandbox_contract.py` (24)
+and `tests/test_bash_policy.py` (10); the mutation harness
+`scripts/mutation_harness_sandbox_contract.py` carries both defects — group A
+(the behaviour) and group B (the tripwire gone together with it).
 
 ## [v0.41.0-stable] — 2026-12-04 — The length that matters is the length of what is sent
 
