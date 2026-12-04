@@ -8,14 +8,69 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.40.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.41.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.41.0-stable`.** The next cycle starts here.
+
+## [v0.41.0-stable] — 2026-12-04 — The length that matters is the length of what is sent
+
 **After `v0.40.0-stable`.** The next cycle starts here.
+
+### A formatting bug costs the formatting, not the answer
+
+On 2026-12-04 the operator's chat showed the bot's failure notice — "Something
+broke on the bot's side. Try again — if it keeps happening, tell the admin."
+The bot was alive the whole time: `Up 14 h`, restarts 0, healthz 200. One code
+block, one turn, no answer.
+
+The log said why:
+
+```
+[ERR text] BadRequest: Can't parse entities: unclosed start tag at byte offset 5615
+[handle_text] rolled back persisted turn for -1004461679108/19 (aborted)
+```
+
+The cause was a measurement of the wrong thing. `render_html` decided whether a
+code block fits in a message by measuring its body BEFORE the escaping, and
+then built the message from the body AFTER it. The escaping is not a detail:
+`&` becomes `&amp;`, and a body of SQL or XML grows by up to five times. A block
+of 1501 characters fitted raw and produced 7505 escaped — nearly twice the size
+of the message it was meant to fit in. The splitter cut it inside the element,
+and the chunk went out with an unclosed `<pre>`.
+
+So this release does two things.
+
+* **The block is measured the way it is sent.** Escaped, because escaped is
+  what the message carries. A block that does not fit once it is escaped stays
+  literal text — what it was before the renderer existed, and what the plain
+  splitter knows how to deliver.
+
+* **A message the bot wrote must not cost the user the answer.** The text
+  behind the markup is always a valid message, so a refusal from Telegram
+  ("can't parse entities") is caught at the send boundary and the same chunk
+  goes out again as plain text, with no parse mode. The formatting is lost; the
+  answer is not.
+
+The second rule is the one that holds when the first is wrong in a way nobody
+thought of: the renderer has to be right for the answer to arrive *formatted*;
+it only has to be right for the answer to arrive at all.
+
+Measured on the production shape, locally, the same day: a block of 1501 `&`
+is 1501 characters raw and 7505 escaped. The block now stays literal, the
+answer comes out in two pieces of 4000 and 3568 characters, and every piece
+carries whole elements. Both fixes were proved by reverting them: the old
+measurement turns the two new tripwires red, and the old fallback loses the
+answer in four.
+
+CODEBOOK 3.25 (X-35). The tripwires are `tests/test_telegram_code_formatting.py`
+(22) and `tests/test_telegram_html_fallback.py` (9); the mutation harness
+`scripts/mutation_harness_formatting.py` carries both defects — group A (the
+behaviour) and group B (the tripwire gone together with it).
 
 ## [v0.40.0-stable] — 2026-12-03 — The character is off, and the bot says only what it measured
 

@@ -50,7 +50,7 @@ changed, not the tree.
 
 **Not line count.**
 
-Our largest file right now is `handlers.py` at 1740 lines, and it is
+Our largest file right now is `handlers.py` at 1774 lines, and it is
 **healthy**. It is large because four handlers share one shape. That
 repetition is cheap: there is one proven skeleton, and a fix to the skeleton
 breaks four call sites *identically*. Nothing can drift.
@@ -449,7 +449,7 @@ rule down as `AUTO` would have been a claim with no check behind it
 |---|---|
 | `config.py` | 14 |
 | `context_budget.py` | 4 |
-| `handlers.py` | 34 |
+| `handlers.py` | 35 |
 | `limits.py` | 22 |
 | `llm_delete.py` | 4 |
 | `llm_iteration.py` | 0 |
@@ -478,7 +478,7 @@ its current size declared.** `AUTO`
 `tests/test_size_budget.py`, against the `<!-- current: file=N -->`
 declarations that `test_tech_debt_doc_sizes.py` already keeps honest.
 
-`handlers.py` is 1740 and is registered. The threshold is 1000 because
+`handlers.py` is 1774 and is registered. The threshold is 1000 because
 that is above every module that is not in the register and below the one
 that is — a limit set by the tree, and the tree is allowed to be above it
 only through a written exception. The register is the place where "this
@@ -2454,6 +2454,58 @@ still stated.
 
 ---
 
+### 3.25 The length that matters is the length of what is sent
+
+**X-35 — A formatting bug costs the formatting, not the answer; the length that
+matters is the length of what is sent.** `AUTO`
+`tests/test_telegram_code_formatting.py`, `tests/test_telegram_html_fallback.py`.
+
+On 2026-12-04 the operator's chat showed the bot's failure notice: "Something
+broke on the bot's side." The bot was alive -- `Up 14 h`, restarts 0, healthz
+200 -- and the log said why:
+
+```
+[ERR text] BadRequest: Can't parse entities: unclosed start tag at byte offset 5615
+[handle_text] rolled back persisted turn for -1004461679108/19 (aborted)
+```
+
+One code block, one turn, no answer.
+
+The cause was a measurement that measured the wrong thing. `render_html`
+decided whether a code block fits in a message by measuring its body BEFORE
+the escaping, and then built the message from the body AFTER it. The
+escaping is not a detail: `&` becomes `&amp;`, and a body of SQL or XML grows
+by up to five times. A block of 1501 characters fitted raw and produced 7505
+escaped -- so the `<pre>` was nearly twice the size of the message it was
+meant to fit in. The splitter cut it inside the element, and the chunk went
+out with an unclosed `<pre>`: "unclosed start tag at byte offset 5615".
+
+Two rules, and they are not the same rule:
+
+  * **the length that matters is the length of what is sent.** The block is
+    measured escaped, because escaped is what the message carries. A block
+    that does not fit once it is escaped stays literal text -- which is what
+    it was before the renderer existed, and what the plain splitter knows
+    how to deliver;
+  * **a message the bot wrote must not cost the user the answer.** The text
+    behind the markup is always a valid message, so a refusal from Telegram
+    ("can't parse entities") is caught at the send boundary and the same
+    chunk goes out again as plain text, with no parse mode.
+
+The second rule is the one that holds when the first is wrong in a way
+nobody thought of. The renderer has to be right for the answer to arrive
+*formatted*; it only has to be right for the answer to arrive at all.
+
+Checked by `tests/test_telegram_code_formatting.py` (22): a block that only
+fits before it is escaped stays literal, and no chunk of an answer is ever
+unbalanced -- over the shapes that broke on production. And by
+`tests/test_telegram_html_fallback.py` (9): a refused message goes out again
+as plain text, without a parse mode, with the text the user asked for in it
+-- and a refusal that is NOT about parsing keeps travelling to the handler's
+own error path.
+
+---
+
 ## 4. Rules for the reviewer and the harness
 
 These are the ones that cost me personally, three waves running. They are about
@@ -2667,7 +2719,8 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_truncation_markers.py` | 7 | A cut says so -- on every path that cuts |
 | `test_ui_language.py` | 4 | The user's copy is English; the model's voice is not |
 | `test_webhook_menu_registration.py` | 4 | The command menu is registered in the mode production runs in |
-| `test_telegram_code_formatting.py` | 20 | The console output is a native code block, and a broken one never loses the answer |
+| `test_telegram_code_formatting.py` | 22 | The console output is a native code block, and a broken one never loses the answer |
+| `test_telegram_html_fallback.py` | 9 | A message Telegram refuses goes out again as plain text: a formatting bug costs the formatting, not the answer |
 | `test_telegram_bold.py` | 18 | The bold the model wrote is bold in the chat: the asterisks are markup, and a code span inside a bold span keeps both |
 | `test_telegram_inline_code.py` | 15 | The inline code is native code too -- and the reasoning message is not formatted at all |
 | `test_telegram_api_host.py` | 8 | The platform's file ceiling is chosen by the parsed host, not by a substring of the URL |
@@ -2709,7 +2762,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_t69_personality.py` | 31 | The persona is the operator's file: no character by default, a role without a biography, and nothing invented |
 | `test_prompts.py` | 19 | The prompt's text is pinned, and the policy sections survive any rewording |
 
-197 test files in total; the table above is the ones that guard a rule in
+198 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
 
 **One known deliberate bypass:** the ruff CI job is advisory and does not gate
@@ -2736,7 +2789,7 @@ costs more than a `W605` — a decision already made and recorded.
 **Type hints.** The repository has almost none. Adding them now is cosmetics
 with no observed incident behind it.
 
-**"Files must be under N lines."** Data is against it: `handlers.py` is 1740 and
+**"Files must be under N lines."** Data is against it: `handlers.py` is 1774 and
 healthy, because it is repetition of one checked shape, not a mixture.
 
 **"Write tests for everything."** What works is §2 and T-8 — *extraction requires
@@ -2979,6 +3032,6 @@ mutation and an untracked test file.
 > The one thing that is a number is a budget, and it is a number for a
 > particular reason: it is the cheapest way to notice that something grew
 > while nobody was looking. A budget does not decide what a monolith is —
-> `handlers.py` is 1740 lines and healthy — it only decides when somebody
+> `handlers.py` is 1774 lines and healthy — it only decides when somebody
 > has to write down why. That is where the judgement lives: in the
 > exception, with a date, a reason and a trigger.
