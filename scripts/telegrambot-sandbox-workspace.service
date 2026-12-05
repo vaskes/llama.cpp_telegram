@@ -1,0 +1,48 @@
+[Unit]
+# The bot's sandbox workspace filesystem (the ceiling the agent is promised).
+#
+# The sibling unit owbs-workspace.service does this for the OpenWebUI
+# stack, and the bot's stack had no owner of its own: the ceiling was
+# mounted by hand, and the mount did not survive the daemon coming back
+# (2026-12-05, 20:12 MSK). Nothing noticed, because the path was still
+# there -- it was just a plain directory on the host's 1.8 TB partition
+# again.
+#
+# Then the sandbox stack was recreated (2026-12-05, 23:47 MSK), the
+# named volume bound that plain directory, and the agent -- whose whole
+# job is to keep the workspace inside a 4 GiB ceiling -- saw 1933268516864
+# bytes where 4294967296 had been promised. It refused to serve. That is
+# the v2.21.0 guard doing its job, and it cost 262 container restarts and
+# a dead bash_command for the bot.
+#
+# So the ceiling has to be a fact before the daemon brings the
+# containers up, and the unit that says so has to run BEFORE the daemon.
+# This unit needs no docker for that (the setup script only needs
+# losetup and mount), and it must not wait for the daemon -- waiting for
+# it is what lost the ceiling on 2026-12-03 and again on 2026-12-05.
+#
+# It lives next to the script that installs it (install_sandbox_workspace_unit.sh)
+# and not in systemd/, because systemd/ holds the units of THIS repository's
+# own services -- the bot's compose and the whisper api -- which install.sh
+# installs for this repository's own layout. This unit belongs to the sandbox
+# stack that lives next to it on the host, so the file and the thing that
+# installs it stay together.
+Before=docker.service
+# When the daemon is restarted, the ceiling is re-asserted in the same
+# transaction -- and again before the daemon comes back up.
+PartOf=docker.service
+# The mount point's own filesystem (the host's partition) has to be
+# there before the unit runs.
+RequiresMountsFor=/opt/telegrambot/sandbox-workspace
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The script is idempotent: an already mounted filesystem is re-asserted,
+# not re-made, and the workspace's files are left alone. It grows the
+# ceiling when it has to and refuses to shrink it.
+ExecStart=/bin/bash -c 'exec bash /opt/telegrambot/sandbox/tools/setup-workspace.sh "/opt/telegrambot/sandbox-workspace" "4g"'
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

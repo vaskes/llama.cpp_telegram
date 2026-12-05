@@ -260,6 +260,106 @@ def check_webhook(report: Report, token: str, expect_url: str | None,
         report.add("allowed_updates", PASS, ", ".join(allowed) or "default")
 
 
+#: The command the sandbox check runs. It has to be harmless, it has to
+#: work in the agent's shell, and its output has to be something the
+#: check can look for.
+SANDBOX_PROBE = "printf smoke-ok"
+SANDBOX_MARKER = "smoke-ok"
+
+#: Where the bot's own environment file lives on the production host.
+#: The deploy runs the smoke test with only BOT_TOKEN in the
+#: environment, and the sandbox's address and token live next to it.
+DEFAULT_ENV_FILE = "/opt/telegrambot/bot/app/.env"
+
+
+def read_env_file(path: str) -> dict:
+    """KEY=VALUE pairs from a .env file, without executing anything."""
+    values: dict = {}
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            body = handle.read()
+    except OSError:
+        return values
+    for line in body.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def sandbox_config(url: str | None, token: str | None,
+                   env_file: str | None) -> tuple[str | None, str | None]:
+    """Where the sandbox's address and token come from.
+
+    The environment wins: the deploy runs the smoke test with the bot's
+    own environment, and an operator who runs it by hand can say which
+    sandbox they mean. The bot's .env is the fallback, because the
+    production host's deploy exports only BOT_TOKEN and the sandbox's
+    two settings live next to it. A file that is not there is not an
+    error -- it just means this host has no sandbox to check.
+    """
+    if not (url and token) and env_file:
+        values = read_env_file(env_file)
+        url = url or values.get("AGENT_STACK_URL")
+        token = token or values.get("AGENT_STACK_TOKEN")
+    return url, token
+
+
+def check_sandbox(report: Report, url: str, token: str,
+                  timeout: float = 30.0) -> None:
+    """The shell has to answer, not merely to exist.
+
+    The bot's chat keeps working when the sandbox is dead: the search,
+    the model, the memory, the answer -- all of it is up. Only the shell
+    is gone, and the user finds out by asking for a command. Measured on
+    the production host, 2026-12-06: the agent crash-looped for hours
+    (262 restarts, exit 2) because its workspace's ceiling was not a
+    fact, and nothing in the bot said so.
+
+    So the smoke test asks the side-car itself, the way the bot does:
+    the same URL, the same bearer token, the same /bash. A command that
+    comes back with exit 0 proves the whole chain -- proxy, agent,
+    workspace, command -- is alive.
+    """
+    payload = json.dumps({"command": SANDBOX_PROBE,
+                          "timeout": 30}).encode("utf-8")
+    request = urllib.request.Request(
+        f"{url.rstrip('/')}/bash", data=payload,
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")
+        report.add("sandbox", FAIL,
+                   f"the side-car refused the probe: HTTP {exc.code} "
+                   f"{raw[:120]}")
+        return
+    except Exception as exc:  # network, DNS, TLS -- all the same here
+        report.add("sandbox", FAIL,
+                   f"the side-car is not answering: {type(exc).__name__}: {exc}")
+        return
+    if not isinstance(body, dict):
+        report.add("sandbox", FAIL,
+                   "the side-car answered with something that is not a result")
+        return
+    if body.get("exit_code") != 0:
+        report.add("sandbox", FAIL,
+                   f"the command failed: exit_code={body.get('exit_code')} "
+                   f"{str(body.get('stderr') or body.get('error') or '')[:120]}")
+        return
+    if SANDBOX_MARKER not in str(body.get("stdout") or ""):
+        report.add("sandbox", FAIL,
+                   f"the command ran but said nothing: "
+                   f"{str(body.get('stdout'))[:120]!r}")
+        return
+    report.add("sandbox", PASS,
+               f"the shell answered: exit 0, {body.get('duration_ms')} ms")
+
+
 def check_roundtrip(report: Report, tester_token: str, chat_id: str,
                     bot_id: int | None, probe: str, timeout: float) -> None:
     """The round trip: probe in, answer out, both over the real API.
@@ -460,6 +560,17 @@ def main(argv: list[str] | None = None) -> int:
                         default=os.environ.get("WEBHOOK_URL"),
                         help="the webhook URL the bot is supposed to have "
                              "(default: $WEBHOOK_URL)")
+    parser.add_argument("--sandbox-url",
+                        default=os.environ.get("AGENT_STACK_URL"),
+                        help="the sandbox side-car's base URL "
+                             "(default: $AGENT_STACK_URL)")
+    parser.add_argument("--sandbox-token",
+                        default=os.environ.get("AGENT_STACK_TOKEN"),
+                        help="the sandbox side-car's bearer token "
+                             "(default: $AGENT_STACK_TOKEN)")
+    parser.add_argument("--env-file", default=DEFAULT_ENV_FILE,
+                        help="the bot's .env, where the sandbox's address and "
+                             "token live when they are not in the environment")
     args = parser.parse_args(argv)
 
     print("=" * 68)
@@ -502,6 +613,15 @@ def main(argv: list[str] | None = None) -> int:
         check_log(report, args.log)
     else:
         report.add("log", SKIP, "no --log given")
+
+    sandbox_url, sandbox_token = sandbox_config(
+        args.sandbox_url, args.sandbox_token, args.env_file)
+    if sandbox_url and sandbox_token:
+        check_sandbox(report, sandbox_url, sandbox_token)
+    else:
+        report.add("sandbox", SKIP,
+                   "the sandbox is not configured here (no AGENT_STACK_URL "
+                   "and AGENT_STACK_TOKEN)")
 
     manual_items()
 

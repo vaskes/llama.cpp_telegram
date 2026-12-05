@@ -492,3 +492,160 @@ def test_the_script_never_prints_the_token(monkeypatch, capsys):
     monkeypatch.setattr(smoke, "api", lambda *a, **k: (False, "no network"))
     smoke.main([])
     assert "SECRET" not in capsys.readouterr().out
+
+
+# --- the sandbox -----------------------------------------------------------
+
+
+def _sandbox_returns(monkeypatch, payload, error=None):
+    """The side-car's answer, or the failure of the call itself."""
+    seen = {}
+
+    def fake_urlopen(request, timeout=None):
+        seen["url"] = request.full_url
+        seen["auth"] = request.get_header("Authorization")
+        seen["body"] = request.data
+        if error is not None:
+            raise error
+        return _Response(payload)
+
+    monkeypatch.setattr(smoke.urllib.request, "urlopen", fake_urlopen)
+    return seen
+
+
+def test_the_shell_answers_and_the_check_passes(monkeypatch):
+    seen = _sandbox_returns(monkeypatch, {
+        "stdout": "smoke-ok", "stderr": "", "exit_code": 0,
+        "timed_out": False, "duration_ms": 6})
+    report = smoke.Report()
+    smoke.check_sandbox(report, "http://127.0.0.1:8090", "the-token")
+    assert report.rows[0][0] == "sandbox"
+    assert report.rows[0][1] == smoke.PASS
+    assert seen["url"] == "http://127.0.0.1:8090/bash"
+    assert seen["auth"] == "Bearer the-token"
+
+
+def test_a_dead_sandbox_fails(monkeypatch):
+    """The agent that crash-looped for hours answered nobody."""
+    _sandbox_returns(monkeypatch, None, error=OSError("name resolution"))
+    report = smoke.Report()
+    smoke.check_sandbox(report, "http://127.0.0.1:8090", "the-token")
+    assert report.rows[0][1] == smoke.FAIL
+    assert "not answering" in report.rows[0][2]
+
+
+def test_a_sandbox_whose_command_failed_fails(monkeypatch):
+    _sandbox_returns(monkeypatch, {
+        "stdout": "", "stderr": "boom", "exit_code": 2,
+        "timed_out": False, "duration_ms": 3})
+    report = smoke.Report()
+    smoke.check_sandbox(report, "http://127.0.0.1:8090", "the-token")
+    assert report.rows[0][1] == smoke.FAIL
+    assert "exit_code=2" in report.rows[0][2]
+
+
+def test_a_sandbox_that_said_nothing_fails(monkeypatch):
+    """A command that ran and printed no marker is not an answer."""
+    _sandbox_returns(monkeypatch, {
+        "stdout": "", "stderr": "", "exit_code": 0,
+        "timed_out": False, "duration_ms": 3})
+    report = smoke.Report()
+    smoke.check_sandbox(report, "http://127.0.0.1:8090", "the-token")
+    assert report.rows[0][1] == smoke.FAIL
+    assert "said nothing" in report.rows[0][2]
+
+
+def test_the_sandbox_check_never_prints_the_token(monkeypatch, capsys):
+    _sandbox_returns(monkeypatch, None, error=OSError("down"))
+    report = smoke.Report()
+    smoke.check_sandbox(report, "http://127.0.0.1:8090", "secret-token-value")
+    out = capsys.readouterr().out
+    assert "secret-token-value" not in out
+    assert "secret-token-value" not in report.rows[0][2]
+
+
+def test_the_sandbox_is_read_from_the_bot_env_file(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("BOT_TOKEN=x\nAGENT_STACK_URL=http://127.0.0.1:8090\n"
+                   "AGENT_STACK_TOKEN=abc123\n", encoding="utf-8")
+    assert smoke.sandbox_config(None, None, str(env)) == (
+        "http://127.0.0.1:8090", "abc123")
+
+
+def test_the_environment_wins_over_the_file(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("AGENT_STACK_URL=http://from-file:8090\n"
+                   "AGENT_STACK_TOKEN=from-file\n", encoding="utf-8")
+    assert smoke.sandbox_config("http://from-env:8090", "from-env",
+                                 str(env)) == ("http://from-env:8090",
+                                                "from-env")
+
+
+def test_a_host_without_a_sandbox_is_not_an_error(tmp_path):
+    assert smoke.sandbox_config(None, None, str(tmp_path / "nope.env")) == (
+        None, None)
+
+def _api_stub(monkeypatch):
+    """The Telegram side of main(): a bot that answers."""
+    def fake_api(token, method, payload=None, timeout=20.0):
+        if method == "getMe":
+            return True, {"id": 1, "username": "bot"}
+        return True, {"url": "https://example.invalid/hook",
+                      "allowed_updates": ["message"],
+                      "pending_update_count": 0}
+    monkeypatch.setattr(smoke, "api", fake_api)
+
+
+def _reports(monkeypatch):
+    """The reports main() built, so the rows can be looked at."""
+    made = []
+    real = smoke.Report
+    def spy():
+        report = real()
+        made.append(report)
+        return report
+    monkeypatch.setattr(smoke, "Report", spy)
+    return made
+
+
+def test_the_smoke_test_asks_the_sandbox_when_it_is_configured(monkeypatch):
+    """The check has to be wired into the script, not only into a test.
+
+    A check that a test can call but the script never calls is a check
+    that does not run at the moment it is needed -- which is the whole
+    reason this one exists.
+    """
+    asked = {}
+
+    def fake_check(report, url, token, *a, **k):
+        asked["url"] = url
+        asked["token"] = token
+        report.add("sandbox", smoke.PASS, "asked")
+
+    _api_stub(monkeypatch)
+    monkeypatch.setattr(smoke, "check_sandbox", fake_check)
+    smoke.main(["--token", "t",
+               "--sandbox-url", "http://side-car:8090",
+               "--sandbox-token", "tok"])
+    assert asked["url"] == "http://side-car:8090"
+    assert asked["token"] == "tok"
+
+
+def test_the_smoke_test_says_so_when_there_is_no_sandbox(monkeypatch):
+    """A visible skip, not a check that quietly did not run.
+
+    The incident this check was written for was invisible: the chat
+    worked, the model worked, and only the shell was gone. A check that
+    says nothing is a check nobody reads.
+    """
+    monkeypatch.delenv("AGENT_STACK_URL", raising=False)
+    monkeypatch.delenv("AGENT_STACK_TOKEN", raising=False)
+    _api_stub(monkeypatch)
+    made = _reports(monkeypatch)
+    smoke.main(["--token", "t", "--env-file", "/nonexistent/.env"])
+    rows = [row for report in made for row in report.rows
+            if row[0] == "sandbox"]
+    assert rows, "the smoke test said nothing at all about the sandbox"
+    assert rows[0][1] == smoke.SKIP, (
+        f"the sandbox row says {rows[0][1]}, not SKIP: {rows[0][2]}")
+
