@@ -91,6 +91,26 @@ class _FakeChat:
         self.actions.append(action)
 
 
+class _FakeBot:
+    """The bot, for the path that answers without a quote.
+
+    The fallback for a missing quote sends a plain message through the
+    bot, not through the message it cannot reply to. The refusal has to
+    be able to come back from there too: a message Telegram refuses to
+    parse is refused either way.
+    """
+
+    def __init__(self, error=REFUSAL):
+        self.error = error
+        self.sent = []
+
+    async def send_message(self, chat_id, text, **kwargs):
+        self.sent.append({"text": text, "kwargs": kwargs})
+        if kwargs.get("parse_mode") == "HTML":
+            raise BadRequest(self.error)
+        return SimpleNamespace(message_id=2000 + len(self.sent))
+
+
 class _RefusingMessage:
     """A message whose HTML sends Telegram refuses.
 
@@ -124,8 +144,14 @@ def _clean_rate_limiter():
 def _update(chat_id=4242, error=REFUSAL):
     chat = _FakeChat(chat_id)
     message = _RefusingMessage(chat, error)
-    return SimpleNamespace(message=message, effective_chat=chat,
-                           effective_user=SimpleNamespace(id=42)), message
+    bot = _FakeBot(error)
+    update = SimpleNamespace(message=message, effective_chat=chat,
+                              effective_user=SimpleNamespace(id=42))
+    # The bot travels with the update, the way the dispatch builds it
+    # (dispatch.py hands Update.de_json the bot, so update.get_bot()
+    # works).
+    update.get_bot = lambda: bot
+    return update, message
 
 
 # --- the fallback -------------------------------------------------------

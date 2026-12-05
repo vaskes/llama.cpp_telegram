@@ -643,8 +643,27 @@ async def _reply(update, text, **kwargs):
             chat_id = update.effective_chat.id if update.effective_chat else None
             log.info(f"[_reply] the message being answered is gone; sending "
                      f"without the quote. chat_id={chat_id} text_len={len(text)}")
-            kwargs["allow_sending_without_reply"] = True
-            return await update.message.reply_text(text, **kwargs)
+            # `reply_text` ALWAYS builds `reply_parameters` -- it is how
+            # a reply says what it replies to -- and PTB refuses it next
+            # to `allow_sending_without_reply`:
+            #
+            #   ValueError: `allow_sending_without_reply` and
+            #   `reply_parameters` are mutually exclusive.
+            #
+            # Measured on the production host, 2026-12-06: the fallback
+            # did exactly that. The handler caught the ValueError and
+            # sent a failure notice the same way, which failed the same
+            # way, and **the answer was lost** -- in the one case the
+            # fallback exists for. The quote is worth less than the
+            # answer, so the answer goes out as a plain message in the
+            # same topic: `send_message`, no reply_parameters, the
+            # thread id kept.
+            send_kwargs = dict(kwargs)
+            send_kwargs.pop("reply_parameters", None)
+            send_kwargs["allow_sending_without_reply"] = True
+            return await update.get_bot().send_message(chat_id=chat_id,
+                                                        text=text,
+                                                        **send_kwargs)
     # Exhausted retries. Only RetryAfter can get here: a TimedOut
     # returns on the spot, because resending a message Telegram most
     # likely already delivered is a copy, not a retry. For RetryAfter
