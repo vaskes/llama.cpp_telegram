@@ -2615,6 +2615,122 @@ a running sandbox command. Both are settings and both are the operator's —
 §3.12 — but the ceiling the operator chooses is a ceiling on WORK, and this
 rule is about what the chat says while the work runs.
 
+### 3.28 A ceiling the shell was promised is a fact, and the deploy asks the shell
+
+**X-38 — The workspace ceiling the sandbox's shell is promised is mounted
+before the daemon starts, and the deploy's own check asks the shell — not
+the container.** `AUTO`
+`tests/test_sandbox_workspace_unit.py`, `tests/test_smoke_test_script.py`.
+
+On 2026-12-06 the operator wrote that the bot had lost its sandbox: every
+command came back with the same thing — including a bare `true` —
+`ConnectError('[Errno -3] Temporary failure in name resolution')`. Nothing
+was wrong with the command, and nothing was wrong with the engine: the
+search, the chat and the model were all alive. Only the shell was gone.
+
+The shell's own container said why, and it had been saying it for hours.
+`tb-sandbox-agent` was in `Restarting (2)` — **262 restarts, exit 2** — and
+the agent's log said:
+
+    workspace ceiling: the workspace /workspace is a filesystem of
+    1933268516864 bytes, not the 4294967296 bytes that were asked for (4g)
+
+1 933 268 516 864 bytes is the host's 1.8 TB partition. 4 294 967 296 is the
+4 GiB the agent was promised. The volume that carries the workspace was
+bound to a plain directory, so the agent saw a filesystem 450 times larger
+than its ceiling and **refused to serve** — the v2.21.0 guard doing exactly
+its job. The bot's shell died with it, and the chat never said so: what the
+user saw was a DNS failure, because the side-car's name was in a crash loop.
+
+Two things had gone wrong, on two different nights:
+
+  * **2026-12-05, 20:12 MSK** — the daemon was restarted and the mount went
+    with it. Nothing noticed: the path was still there, it was just a plain
+    directory again. The bot's stack had no owner of the mount; the sibling
+    OpenWebUI stack has had one since 2026-12-03
+    (`owbs-workspace.service`).
+  * **2026-12-05, 23:47 MSK** — the sandbox stack was recreated (the engine
+    moved to Basalt that night) and the named volume captured that plain
+    directory. From that moment the agent could not serve, and the crash
+    loop was permanent until the container was created again.
+
+So the rule has two halves, and each half is a fact somebody can check.
+
+**Half one — the ceiling has an owner, and the owner runs first.** The
+ceiling is an ext4 filesystem in a file of a fixed size, mounted on the host
+and handed to the container as a named volume. The bind captures whatever
+is at the mount point *at the moment the container is created*, so the
+mount has to be a fact before the daemon brings the containers up. The unit
+that says so (`scripts/telegrambot-sandbox-workspace.service`) says
+`Before=docker.service`, `PartOf=docker.service` and `RequiresMountsFor=`
+the mount point, and it is enabled. It needs no docker of its own — the
+stack's own `setup-workspace.sh` does the work, and that script is
+idempotent: an already mounted filesystem is re-asserted, not re-made, and
+the operator's files inside it are left alone.
+
+**Half two — the deploy asks the shell, not the container.** A container
+that is `Up` is not a shell that runs: the agent in this incident was
+`Restarting` for hours while the bot's own container was perfectly healthy,
+so every check that looked at the bot's container said green. So the smoke
+test now asks the side-car the same question the bot asks, the same way:
+`POST {AGENT_STACK_URL}/bash`, the bearer token, a harmless command
+(`printf smoke-ok`), and PASS only when the answer carries
+`exit_code == 0` **and** the marker in stdout. The chain that has to be
+alive is the whole chain: proxy, agent, workspace, command. A host with no
+sandbox configured says SKIP — a *visible* skip, never a quiet pass.
+
+**The silent part, which is the part that bites.** The first version of the
+unit had no `[Unit]` section. systemd's answer was one line —
+`Assignment outside of section. Ignoring.` — and then it started the unit
+anyway: green, enabled, and the ordering the unit exists for **not in
+force**. The ceiling was mounted after the daemon had already brought the
+containers up, which is the exact failure the unit is there to prevent, and
+nothing but that one line said so. So the unit's own shape is a tripwire:
+it has a `[Unit]` section, and that section comes before `[Service]`.
+
+**And the host keeps no git.** The unit on the production host is a file
+somebody made by hand during the incident — a file nobody can review and
+nobody can reproduce. So the repository is where it lives
+(`scripts/telegrambot-sandbox-workspace.service`) and the host's copy is
+installed by a script that is in the repository too
+(`scripts/install_sandbox_workspace_unit.sh`). It sits in `scripts/` and
+not in `systemd/` because `systemd/` holds the units of this repository's
+own services, while this one belongs to the sandbox stack that lives next to
+it on the host — so the file and the thing that installs it stay together.
+
+Checked by `tests/test_sandbox_workspace_unit.py` (10): the unit is in the
+tree; it has a `[Unit]` section before its `[Service]`; it says
+`Before=docker.service`; it is `PartOf=docker.service`; it is enabled at
+boot; it mounts the path the stack binds; it uses the stack's own
+`setup-workspace.sh`; the installer is in the tree and is executable; the
+installer installs the unit that is in the tree; the installer mounts the
+ceiling before it starts the unit.
+
+And by `tests/test_smoke_test_script.py` (44, ten of them new): the
+shell's answer passes the check; a side-car that does not answer fails it;
+a command that failed fails it; a command that ran and printed nothing
+fails it; **the token is never printed** — not in the output and not in the
+report; the sandbox's address and token come from the bot's `.env` when
+the environment does not carry them; the environment wins over the file; a
+host without a sandbox is a skip and not an error.
+
+The mutation harness `scripts/mutation_harness_sandbox_ceiling.py` (18
+mutations) carries all eleven defects — group A (the behaviour) and group
+B (the tripwire gone together with it). One of the eleven **survived** the
+first time it ran, and that is the interesting part: the tripwire looked
+for the NAME of the stack's setup script, and the installer mentions that
+name twice before it ever runs it — once to check that the script is
+there, once in the message of a failure. So the installer could stop
+mounting anything and the tripwire would still be green. The tripwire
+looks for the CALL now.
+
+What this rule does NOT do: it does not make the host's own deploy script
+install the unit (that script is the source of truth and does not live in
+the repository), and it does not change what the side-car promises the
+model — the 4 GiB ceiling is the stack's own setting. This rule is about
+who keeps that promise true, and about the check that notices when it
+stops being true.
+
 ---
 
 ## 4. Rules for the reviewer and the harness
@@ -2873,8 +2989,10 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_t69_personality.py` | 31 | The persona is the operator's file: no character by default, a role without a biography, and nothing invented |
 | `test_prompts.py` | 19 | The prompt's text is pinned, and the policy sections survive any rewording |
 | `test_tool_pulse.py` | 9 | The bubble says what is running and for how long -- and stops saying it the moment the work is done |
+| `test_sandbox_workspace_unit.py` | 10 | The ceiling the shell was promised has an owner, and the owner runs before the daemon brings the containers up |
+| `test_smoke_test_script.py` | 44 | The deploy asks the shell itself, and the token it asks with is never printed |
 
-199 test files in total; the table above is the ones that guard a rule in
+200 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
 
 **One known deliberate bypass:** the ruff CI job is advisory and does not gate

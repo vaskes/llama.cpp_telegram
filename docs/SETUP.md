@@ -24,7 +24,7 @@ sudo apt-get install -y docker-compose-plugin
 ```bash
 sudo mkdir -p /opt
 sudo chown $USER:$USER /opt
-git clone --branch v0.43.0-stable https://github.com/vaskes/llama.cpp_telegram.git
+git clone --branch v0.44.0-stable https://github.com/vaskes/llama.cpp_telegram.git
 cd llama.cpp_telegram
 ```
 
@@ -116,6 +116,11 @@ Then:
 - voice message — bot will transcribe via Whisper and reply to the text
 - (personal mode only) "pwd" or "ls -la /opt" — bot will use `bash_command` to run the shell in the sandbox side-car (see [docs/BASH-SANDBOX.md](BASH-SANDBOX.md))
 
+If the shell does not answer, the sandbox's own container says why —
+`docker logs tb-sandbox-agent | tail -20` — and the first thing to check is
+the workspace ceiling: see
+[docs/BASH-SANDBOX.md § 5](BASH-SANDBOX.md#5-keep-the-workspace-ceiling-a-fact).
+
 ## 8. Logs and updates
 
 ```bash
@@ -141,7 +146,8 @@ sudo docker logs -f whisper-api
    The script is the host's (it holds the topology — the compose file,
    the `.env`, the volume), it is the same script a hand deploy runs,
    and it judges the deploy by its own checks: the health endpoint, the
-   restart count, and the smoke test before and after. See
+   restart count, and the smoke test before and after — and that smoke
+   test asks the sandbox's own shell, not only the bot's container. See
    [docs/ARCHITECTURE.md](ARCHITECTURE.md#the-release-workflow) and
    CODEBOOK rule **X-18**.
 

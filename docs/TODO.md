@@ -34,7 +34,7 @@
 | Production interpreter | Python **3.11** (`telegram-bot/Dockerfile` pins `python:3.11-slim`) |
 | Production modules | the top-level modules of `telegram-bot/` -- the map and the count are in `docs/ARCHITECTURE.md`, recomputed from the tree by `tests/test_docs_current.py` (plus `personal_tools/`, `prompt_text/`, `commands/`) -- the sandbox contract lives in `personal_tools/`, so the top-level count does not move for that |
 | In-tree selftest | `selftest.py` (239 lines) + 7 leaf modules, `_selftest` = 111 lines |
-| Open review cycle | none — the cycle of the TODO's code items (6 to 10) closed on 2026-10-27, the operator answered the four open questions on 2026-10-28, and the refusal list is in production since 2026-10-28 (`v0.15.1-stable`). What is left is the measurement backlog and the CI job that would run the harnesses. **The measurement backlog is closed** (2026-10-29): the "five harnesses that still measure nothing" is corrected here -- a scanner that reads every shape the harnesses use finds **739 anchors, 0 dead** (it found 39 dead anchors and 17 unreadable ones before), and a refused or invalid mutation now **fails the run** in all 38 harnesses instead of being counted, printed and ignored. **The CI job now exists** (2026-10-29, `.github/workflows/mutation-nightly.yml`): it builds the test image and runs one harness per night, rotating, so a full cycle takes about a month -- the cheap freshness half was already in the pytest job. The one harness that needs the production host carries a `REQUIRES_HOST` marker and stays a manual run |
+| Open review cycle | none — the cycle of the TODO's code items (6 to 10) closed on 2026-10-27, the operator answered the four open questions on 2026-10-28, and the refusal list is in production since 2026-10-28 (`v0.15.1-stable`). What is left is the measurement backlog and the CI job that would run the harnesses. **The measurement backlog is closed** (2026-10-29): the "five harnesses that still measure nothing" is corrected here -- a scanner that reads every shape the harnesses use finds **764 anchors, 0 dead** (it found 39 dead anchors and 17 unreadable ones before), and a refused or invalid mutation now **fails the run** in all 39 harnesses instead of being counted, printed and ignored. **The CI job now exists** (2026-10-29, `.github/workflows/mutation-nightly.yml`): it builds the test image and runs one harness per night, rotating, so a full cycle takes about a month -- the cheap freshness half was already in the pytest job. The one harness that needs the production host carries a `REQUIRES_HOST` marker and stays a manual run |
 
 The numbers in `TECH-DEBT.md` are `splitlines()`-based and are recomputed by
 `tests/test_tech_debt_index.py`, which fails if they go stale.
@@ -203,6 +203,80 @@ turn ends, the command does not. Fixing it means kill-semantics in the
 side-car, and the risk is an orphaned command inside the sandbox's tmux
 session. **Deliberately not in this wave** — the pulse makes the wait
 visible, and a wrong kill is worse than a slow command.
+
+### The shell was gone for hours, and the chat said "name resolution"
+
+**Status:** the sandbox is back (2026-12-06) and the fix is in the
+repository; what is left is one thing only the operator can decide — the
+host's own deploy script does not install the ceiling's owner.
+
+**Measured, 2026-12-06.** The operator wrote that the bot had lost its
+sandbox. Every command came back with the same thing, a bare `true`
+included:
+
+    ConnectError('[Errno -3] Temporary failure in name resolution')
+
+Nothing was wrong with the command and nothing was wrong with the engine —
+search, chat and model were all alive. Only the shell was gone. The
+side-car's own container said why, and it had been saying it for hours:
+`tb-sandbox-agent` in `Restarting (2)`, **262 restarts, exit 2**, and the
+agent's log:
+
+    workspace ceiling: the workspace /workspace is a filesystem of
+    1933268516864 bytes, not the 4294967296 bytes that were asked for (4g)
+
+The first number is the host's 1.8 TB partition; the second is the 4 GiB the
+agent was promised. The volume that carries the workspace was bound to a
+plain directory, so the agent saw a filesystem 450 times its ceiling and
+refused to serve — the v2.21.0 guard doing its job. The bot's shell died
+with it, and the user saw a DNS error, because the side-car's name was in a
+crash loop.
+
+Two nights, two causes: on 2026-12-05 20:12 MSK the daemon was restarted
+and the mount went with it (the bot's stack had no owner of the mount; the
+sibling OpenWebUI stack has had `owbs-workspace.service` since
+2026-12-03), and at 23:47 MSK the sandbox stack was recreated for the
+Basalt switch and the named volume captured that plain directory.
+
+**Closed on the host, 2026-12-06.** `setup-workspace.sh --check` raised
+`/dev/loop23` (4 GiB, ext4), the volume was recreated against the bind,
+and the agent came up by itself — `Up (healthy)`, "Application startup
+complete". The operator's files were still in it (32 MB used, 3.7 GiB
+free). The path itself was proved live: `POST http://127.0.0.1:8090/bash`
+answered `{"stdout":"alive-from-sandbox","exit_code":0,"duration_ms":6}`.
+
+**Closed in the repository.** The ceiling now has an owner:
+`scripts/telegrambot-sandbox-workspace.service` (`Before=docker.service`,
+`PartOf=docker.service`, `RequiresMountsFor=`, enabled) and
+`scripts/install_sandbox_workspace_unit.sh`, which mounts the ceiling with
+the stack's own idempotent script and installs the unit. And the deploy's
+smoke test now **asks the shell** instead of looking at the container:
+`scripts/smoke_test.py` posts the bot's own `/bash` request with the
+bearer token and passes only on `exit_code == 0` and the marker — a host
+without a sandbox says SKIP, never a quiet pass. CODEBOOK 3.28 (X-38);
+`tests/test_sandbox_workspace_unit.py` (10) and
+`tests/test_smoke_test_script.py` (8 new).
+
+**Open — the host's deploy script does not install the unit.** The host
+keeps no git, so the unit lives in the repository and the installer runs by
+hand; but `/opt/telegrambot/deploy_bot.sh` — the host's own script, the
+source of truth, and not in this repository — does not call it. So a host
+that was rebuilt from scratch, or a sandbox stack that is recreated on a
+machine where the installer never ran, loses the ceiling again, and the
+only thing that notices is the smoke test turning red.
+
+**What unblocks it (operator's call).** One line in the host's deploy
+script:
+
+    bash /opt/telegrambot/sandbox/tools/setup-workspace.sh \
+        /opt/telegrambot/sandbox-workspace 4g
+    systemctl enable --now telegrambot-sandbox-workspace.service
+
+Recommendation: put it in the deploy script and let the unit's
+`Before=docker.service` do the ordering — the deploy recreates the
+containers, and the ceiling has to be a fact before it does. Until then,
+the installer is a manual step after a host rebuild, and this entry says so
+so that it is not discovered by the next crash loop.
 
 ### The chat got a wall of console noise — the fix is in the repository; the deploy has not run
 
@@ -482,7 +556,7 @@ true here and are not true any more:
   the umbrella form, the per-feature form with and without an expected
   count, the dispatch-split form with its literal patterns, and the
   readme-claims harness that builds its mutations from the tree -- finds
-  **739 anchors, 0 dead**. The first pass of the scanner read two shapes
+  **764 anchors, 0 dead**. The first pass of the scanner read two shapes
   of six and called the rest "unknown", which is "not measured", not "in
   order"; the count is the second pass, and it is recomputed whenever a
   harness joins the collection.
@@ -496,7 +570,7 @@ true here and are not true any more:
 **The cheap half of the CI job is in the tree** (`19044a2`): the
 freshness tripwire the TODO named as the alternative -- a check that
 goes red when a harness's pattern stops matching its tree -- runs on
-every pytest now, in a second, and covers 739 anchors. What is left
+every pytest now, in a second, and covers 764 anchors. What is left
 is the expensive half: a job that actually *runs* the harnesses and
 sees the mutations caught.
 

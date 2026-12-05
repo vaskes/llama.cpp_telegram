@@ -8,14 +8,103 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.43.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.44.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.44.0-stable`.** The next cycle starts here.
+
+## [v0.44.0-stable] — 2026-12-06 — The shell answers, and the ceiling that lets it answer
+
 **After `v0.43.0-stable`.** The next cycle starts here.
+
+### The bot lost its sandbox, and the error named the wrong thing
+
+On 2026-12-06 the operator wrote that the bot had lost its sandbox: every
+command came back with the same thing, a bare `true` included —
+`ConnectError('[Errno -3] Temporary failure in name resolution')`. Nothing was
+wrong with the command, and nothing was wrong with the engine: search, chat
+and model were all alive. Only the shell was gone.
+
+The error named the wrong thing on purpose, because the side-car's name was
+in a crash loop and a name that does not resolve is all the bot can see. The
+side-car's own container said what was really wrong, and it had been saying
+it for hours: `tb-sandbox-agent` in `Restarting (2)`, **262 restarts,
+exit 2**, and the agent's own log:
+
+    workspace ceiling: the workspace /workspace is a filesystem of
+    1933268516864 bytes, not the 4294967296 bytes that were asked for (4g)
+
+The first number is the host's 1.8 TB partition. The second is the 4 GiB the
+agent was promised. The volume that carries the workspace was bound to a
+plain directory, so the agent saw a filesystem 450 times larger than its
+ceiling and **refused to serve** — the v2.21.0 guard doing exactly its job.
+The bot's shell died with it, and nothing in the bot said so.
+
+Two nights, two causes:
+
+* **2026-12-05, 20:12 MSK** — the daemon was restarted and the mount went
+  with it. The path was still there; it was just a plain directory again.
+  The bot's stack had no owner of its mount. The sibling OpenWebUI stack
+  has had one since 2026-12-03 (`owbs-workspace.service`).
+* **2026-12-05, 23:47 MSK** — the sandbox stack was recreated (the engine
+  moved to Basalt that night) and the named volume captured that plain
+  directory. From then on the crash loop was permanent until the container
+  was created again.
+
+So this release gives the ceiling an owner and makes the deploy ask the
+shell instead of looking at a container.
+
+* **the ceiling has an owner, and the owner runs first.**
+  `scripts/telegrambot-sandbox-workspace.service` says
+  `Before=docker.service`, `PartOf=docker.service` and
+  `RequiresMountsFor=` the mount point, and it is enabled: the bind
+  captures whatever is at the mount point when the container is created, so
+  the mount has to be a fact before the daemon brings the containers up.
+  The unit needs no docker of its own — the stack's own `setup-workspace.sh`
+  does the work, idempotently: an already mounted filesystem is re-asserted,
+  not re-made, and the operator's files inside it are left alone.
+* **the host keeps no git, so the repository is where the unit lives.**
+  `scripts/install_sandbox_workspace_unit.sh` mounts the ceiling and
+  installs the unit; a file somebody made by hand on a host is a file
+  nobody can review and nobody can reproduce.
+* **the deploy asks the shell, not the container.** `scripts/smoke_test.py`
+  now posts the bot's own `/bash` request to the side-car, with the bearer
+  token, and passes only on `exit_code == 0` and the marker in stdout. The
+  chain that has to be alive is the whole chain: proxy, agent, workspace,
+  command. A host with no sandbox configured says SKIP — a visible skip,
+  never a quiet pass. **The token is never printed**, not in the output and
+  not in the report.
+
+And the trap that made the first version of the unit useless: systemd
+ignores directives outside a section and says so once —
+`Assignment outside of section. Ignoring.` — and then starts the unit
+anyway. The unit was green, enabled, and its ordering was **not in force**:
+the ceiling was mounted after the daemon had already brought the containers
+up, which is the exact failure it exists to prevent. So the unit's own
+shape is a tripwire: a `[Unit]` section, before its `[Service]`.
+
+CODEBOOK 3.28 (X-38). The tripwires are
+`tests/test_sandbox_workspace_unit.py` (10) and
+`tests/test_smoke_test_script.py` (44, ten of them new); the mutation
+harness `scripts/mutation_harness_sandbox_ceiling.py` carries all eleven
+defects -- group A (the behaviour) and group B (the tripwire gone together
+with it), 18 mutations in all.
+
+**One of the eleven survived the first time it ran**, and that is the
+interesting part: the tripwire looked for the NAME of the stack's setup
+script, and the installer mentions that name twice before it ever runs it
+-- once to check that the script is there, once in the message of a
+failure. So the installer could stop mounting anything and the tripwire
+would still be green. The tripwire looks for the CALL now.
+
+**One thing is left, and it is the operator's.** The host's own deploy
+script — the source of truth, and not in this repository — does not install
+the unit, so a rebuilt host has to run the installer by hand. The TODO says
+so, with the two lines it would take.
 
 ## [v0.43.0-stable] — 2026-12-04 — The chat says what is running
 

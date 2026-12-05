@@ -4,16 +4,16 @@
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/)
 [![Docker Compose: v2](https://img.shields.io/badge/Docker_Compose-v2-2496ED)](https://docs.docker.com/compose/)
 [![Release](https://img.shields.io/github/v/release/vaskes/llama.cpp_telegram?label=release)](../../releases)
-[![Tests: 3407](https://img.shields.io/badge/tests-3407-brightgreen)](tests/)
+[![Tests: 3428](https://img.shields.io/badge/tests-3428-brightgreen)](tests/)
 
-> **Current stable: `v0.43.0-stable`** (2026-12-04, commit `c370788`).
+> **Current stable: `v0.44.0-stable`** (2026-12-06).
 > Pin to a tag — see the clone command below.
 >
 > ⚠️ **Do NOT `git clone <url>` without `--branch`.** The default
 > branch is bleeding-edge and may include unreleased refactors
 > that have not been human-tested. Pin to a tag:
 > ```bash
-> git clone --branch v0.43.0-stable https://github.com/vaskes/llama.cpp_telegram.git
+> git clone --branch v0.44.0-stable https://github.com/vaskes/llama.cpp_telegram.git
 > ```
 > Bleeding edge is for contributors only. See [Releases](../../releases)
 > for the full stable-tag history.
@@ -32,6 +32,9 @@ or that `rm -rf` in a sandbox is not a thing to try.
 > are refused *before* the command leaves the process — plus a ninth
 > that refuses an order written for another agent — and the refusal
 > names the class it fell into; a chat message cannot rewrite them. The
+> shell's workspace ceiling has an owner that mounts it before the daemon
+> brings the containers up, and the deploy's smoke test asks the shell
+> itself — a container that is up is not a shell that runs. The
 > full release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What this is
@@ -281,7 +284,7 @@ See [docs/SETUP.md](docs/SETUP.md) for step-by-step.
 Short version:
 
 ```bash
-git clone --branch v0.43.0-stable https://github.com/vaskes/llama.cpp_telegram.git
+git clone --branch v0.44.0-stable https://github.com/vaskes/llama.cpp_telegram.git
 cd llama.cpp_telegram
 sudo ./scripts/install.sh
 sudo $EDITOR /opt/telegram-bot/.env   # BOT_TOKEN, ALLOWED_USER_IDS

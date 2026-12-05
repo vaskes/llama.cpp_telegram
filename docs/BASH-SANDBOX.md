@@ -109,7 +109,7 @@ include the sandbox source. Operators must:
      pinned version is the side-car the bot was tested against, so a
      clone of `main` can carry a side-car the bot does not expect:
      ```bash
-     git clone --recurse-submodules --branch v0.43.0-stable \
+     git clone --recurse-submodules --branch v0.44.0-stable \
          https://github.com/vaskes/llama.cpp_telegram.git
      ```
      Or, if already cloned:
@@ -187,6 +187,50 @@ If the line is missing, `bash_command` is not enabled. Check
 the bot's startup log for `[tools] loaded N enabled tools`.
 Personal mode should report 11+ tools (5 web + react +
 bash_command); public mode should report 10 (no bash_command).
+
+### 5. Keep the workspace ceiling a fact
+
+The agent keeps its workspace inside a ceiling: an ext4 filesystem in a
+file of a fixed size (4 GiB by default), mounted on the host and handed to
+the container as a named volume. The bind captures whatever is at the
+mount point **at the moment the container is created** — so if the
+filesystem is not mounted then, the container gets the host's partition
+instead, the agent sees a filesystem hundreds of times its promised
+ceiling, and it refuses to serve. The shell dies with it, and the bot
+reports a DNS error, because the side-car's name is in a crash loop.
+
+Measured on the production host, 2026-12-06: `tb-sandbox-agent` in
+`Restarting (2)`, 262 restarts, exit 2, and the agent's own log:
+
+    workspace ceiling: the workspace /workspace is a filesystem of
+    1933268516864 bytes, not the 4294967296 bytes that were asked for (4g)
+
+So the ceiling has an owner, and the owner runs before the daemon:
+
+```bash
+bash /opt/telegrambot/sandbox/tools/setup-workspace.sh \
+    /opt/telegrambot/sandbox-workspace 4g
+systemctl enable --now telegrambot-sandbox-workspace.service
+```
+
+The unit says `Before=docker.service` and `PartOf=docker.service`, so a
+restarted daemon re-asserts the ceiling in the same transaction. The
+script is idempotent: an already mounted filesystem is re-asserted, not
+re-made, and the workspace's files are left alone.
+
+**The unit needs a `[Unit]` section.** systemd ignores directives that sit
+outside a section and says so once (`Assignment outside of section.
+Ignoring.`), and then starts the unit anyway — green, enabled, and with
+the ordering it exists for not in force.
+
+In this repository the unit is
+`scripts/telegrambot-sandbox-workspace.service`, and
+`scripts/install_sandbox_workspace_unit.sh` installs it. The host keeps
+no git, so the installer is a step somebody runs there by hand. The
+deploy's smoke test asks the side-car itself (`POST {AGENT_STACK_URL}/bash`
+with the bearer token) and passes only when a command comes back with
+exit 0 — a container that is `Up` is not a shell that runs. CODEBOOK 3.28
+(X-38).
 
 ## Threat model in detail
 
@@ -690,6 +734,9 @@ When upgrading or rolling back:
 - [ ] Send a `pwd` to the bot. It should call bash_command,
       get `/workspace` back, and show the command in the
       final answer's history block.
+- [ ] The workspace ceiling is a fact: `df -h` on the
+      workspace mount shows the promised filesystem, not the
+      host's partition, and the ceiling's unit is enabled.
 - [ ] If anything looks wrong, check the bot log at
       `/var/log/telegram-bot/bot.log` for `[TOOL-ISOLATION]`
       and `[tools] loaded N enabled tools` lines.
