@@ -130,6 +130,13 @@ MUTATIONS = [
          'f"the side-car is not answering: \{type\(exc\).__name__\}: \{exc\}"\)',
          'f"the side-car is not answering: {type(exc).__name__}: {exc} {token}")', 1),
     ]),
+    ("the compose file's address is never read", "CAUGHT", [
+        (SMOKE,
+         "    if not url and compose_file:\n"
+         "        url = compose_default_url\(compose_file\)\n",
+         "    if False and compose_file:\n"
+         "        url = compose_default_url(compose_file)\n", 1),
+    ]),
     ("the unit loses its ordering", "CAUGHT", [
         (UNIT, "Before=docker\.service\n", "", 1),
     ]),
@@ -208,6 +215,20 @@ MUTATIONS = [
          r'bash "[$]SANDBOX/tools/setup-workspace[.]sh"[^\n]*\n'
          r'    [|][|] fail "the ceiling could not be mounted"\n',
          ":\n", 1),
+    ]),
+    ("the tripwire is gone, and the compose file's address is never read",
+     "SURVIVED", [
+        (TEST_SMOKE,
+         "(?m)^def test_the_address_comes_from_the_compose_file_when_the_env_has_none\(\n"
+         "        tmp_path\):\n",
+         "def test_the_address_comes_from_the_compose_file_when_the_env_has_none(\n"
+         "        tmp_path):\n"
+         "    return\n", 1),
+        (SMOKE,
+         "    if not url and compose_file:\n"
+         "        url = compose_default_url\(compose_file\)\n",
+         "    if False and compose_file:\n"
+         "        url = compose_default_url(compose_file)\n", 1),
     ]),
     ("the tripwire is gone, and the unit loses its ordering", "SURVIVED", [
         (TEST_UNIT,

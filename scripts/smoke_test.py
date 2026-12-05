@@ -271,6 +271,17 @@ SANDBOX_MARKER = "smoke-ok"
 #: environment, and the sandbox's address and token live next to it.
 DEFAULT_ENV_FILE = "/opt/telegrambot/bot/app/.env"
 
+#: Where the deployment says where the side-car is. The token lives in
+#: the .env, but the ADDRESS does not: the compose file states it once,
+#: as a default, and the container runs with that default. So the
+#: compose file is read for the same reason the .env is read for the
+#: token -- it is where the deployment says where the side-car is.
+DEFAULT_COMPOSE_FILE = "/opt/telegrambot/bot/app/docker-compose.production.yml"
+
+#: The compose file's own way of saying it:
+#: `AGENT_STACK_URL=${AGENT_STACK_URL:-http://127.0.0.1:8090}`
+COMPOSE_URL = re.compile(r"AGENT_STACK_URL=\$\{AGENT_STACK_URL:-([^}]+)\}")
+
 
 def read_env_file(path: str) -> dict:
     """KEY=VALUE pairs from a .env file, without executing anything."""
@@ -289,21 +300,45 @@ def read_env_file(path: str) -> dict:
     return values
 
 
+def compose_default_url(path: str) -> str | None:
+    """The side-car's address, as the deployment's own compose file says it.
+
+    Measured on the production host, 2026-12-06: the .env carried the
+    sandbox's TOKEN and said nothing about where the side-car is. The
+    address is in the compose file, once, as a default -- and the bot
+    container runs with that default. A first version of this check read
+    the .env alone and reported SKIP on the very host that has a
+    sandbox, which is the one thing a guard must not do.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            body = handle.read()
+    except OSError:
+        return None
+    found = COMPOSE_URL.search(body)
+    return found.group(1).strip() if found else None
+
+
 def sandbox_config(url: str | None, token: str | None,
-                   env_file: str | None) -> tuple[str | None, str | None]:
+                   env_file: str | None,
+                   compose_file: str | None = None
+                   ) -> tuple[str | None, str | None]:
     """Where the sandbox's address and token come from.
 
     The environment wins: the deploy runs the smoke test with the bot's
     own environment, and an operator who runs it by hand can say which
-    sandbox they mean. The bot's .env is the fallback, because the
-    production host's deploy exports only BOT_TOKEN and the sandbox's
-    two settings live next to it. A file that is not there is not an
-    error -- it just means this host has no sandbox to check.
+    sandbox they mean. The bot's .env is the next fallback, because the
+    production host's deploy exports only BOT_TOKEN. The compose file
+    is the last one, and it is the one that carries the ADDRESS on the
+    production host. A file that is not there is not an error -- it
+    just means this host has no sandbox to check.
     """
     if not (url and token) and env_file:
         values = read_env_file(env_file)
         url = url or values.get("AGENT_STACK_URL")
         token = token or values.get("AGENT_STACK_TOKEN")
+    if not url and compose_file:
+        url = compose_default_url(compose_file)
     return url, token
 
 
@@ -571,6 +606,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--env-file", default=DEFAULT_ENV_FILE,
                         help="the bot's .env, where the sandbox's address and "
                              "token live when they are not in the environment")
+    parser.add_argument("--compose-file", default=DEFAULT_COMPOSE_FILE,
+                        help="the deployment's compose file, where the "
+                             "sandbox's address is stated when neither the "
+                             "environment nor the .env says where it is")
     args = parser.parse_args(argv)
 
     print("=" * 68)
@@ -615,13 +654,15 @@ def main(argv: list[str] | None = None) -> int:
         report.add("log", SKIP, "no --log given")
 
     sandbox_url, sandbox_token = sandbox_config(
-        args.sandbox_url, args.sandbox_token, args.env_file)
+        args.sandbox_url, args.sandbox_token, args.env_file,
+        args.compose_file)
     if sandbox_url and sandbox_token:
         check_sandbox(report, sandbox_url, sandbox_token)
     else:
         report.add("sandbox", SKIP,
                    "the sandbox is not configured here (no AGENT_STACK_URL "
-                   "and AGENT_STACK_TOKEN)")
+                   "in the environment, the .env or the compose file, and no "
+                   "AGENT_STACK_TOKEN)")
 
     manual_items()
 

@@ -585,6 +585,45 @@ def test_a_host_without_a_sandbox_is_not_an_error(tmp_path):
     assert smoke.sandbox_config(None, None, str(tmp_path / "nope.env")) == (
         None, None)
 
+
+def test_the_address_comes_from_the_compose_file_when_the_env_has_none(
+        tmp_path):
+    """The .env carries the token; the compose file carries the address.
+
+    Measured on the production host, 2026-12-06: the .env had
+    AGENT_STACK_TOKEN and said nothing about where the side-car is, and
+    the compose file said it once, as a default -- and the bot container
+    runs with that default. A check that read the .env alone reported
+    SKIP on the one host that HAS a sandbox, which is the one thing a
+    guard must not do.
+    """
+    env = tmp_path / ".env"
+    env.write_text("AGENT_STACK_TOKEN=abc123\n", encoding="utf-8")
+    compose = tmp_path / "docker-compose.production.yml"
+    compose.write_text(
+        "    environment:\n"
+        "      - AGENT_STACK_URL=${AGENT_STACK_URL:-http://127.0.0.1:8090}\n",
+        encoding="utf-8")
+    assert smoke.sandbox_config(None, None, str(env), str(compose)) == (
+        "http://127.0.0.1:8090", "abc123")
+
+
+def test_the_environment_still_wins_over_the_compose_file(tmp_path):
+    compose = tmp_path / "docker-compose.production.yml"
+    compose.write_text(
+        "      - AGENT_STACK_URL=${AGENT_STACK_URL:-http://from-compose:8090}\n",
+        encoding="utf-8")
+    assert smoke.sandbox_config("http://from-env:8090", "tok", None,
+                                 str(compose)) == ("http://from-env:8090", "tok")
+
+
+def test_a_compose_file_without_a_sandbox_is_not_an_error(tmp_path):
+    compose = tmp_path / "docker-compose.production.yml"
+    compose.write_text("services:\n  bot:\n    image: telegram-bot\n",
+                       encoding="utf-8")
+    assert smoke.sandbox_config(None, None, str(tmp_path / "nope.env"),
+                                 str(compose)) == (None, None)
+
 def _api_stub(monkeypatch):
     """The Telegram side of main(): a bot that answers."""
     def fake_api(token, method, payload=None, timeout=20.0):
@@ -642,7 +681,8 @@ def test_the_smoke_test_says_so_when_there_is_no_sandbox(monkeypatch):
     monkeypatch.delenv("AGENT_STACK_TOKEN", raising=False)
     _api_stub(monkeypatch)
     made = _reports(monkeypatch)
-    smoke.main(["--token", "t", "--env-file", "/nonexistent/.env"])
+    smoke.main(["--token", "t", "--env-file", "/nonexistent/.env",
+               "--compose-file", "/nonexistent/docker-compose.production.yml"])
     rows = [row for report in made for row in report.rows
             if row[0] == "sandbox"]
     assert rows, "the smoke test said nothing at all about the sandbox"
