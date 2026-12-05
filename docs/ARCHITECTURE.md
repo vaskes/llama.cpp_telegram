@@ -13,7 +13,7 @@
 ```
 telegram-bot/
 ├── bot.py                 # public facade: re-exports the module surface (124 lines)
-├── handlers.py            # handle_text/photo/voice/document (1774 lines)
+├── handlers.py            # handle_text/photo/voice/document (1793 lines)
 ├── call_llama.py          # the turn: build the request, drive the loop
 │                          #   401 lines file, 239 in the function, 349 in the loop
 ├── mcp_client.py # MCP protocol for ONE server (491)

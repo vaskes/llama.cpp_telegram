@@ -50,7 +50,7 @@ changed, not the tree.
 
 **Not line count.**
 
-Our largest file right now is `handlers.py` at 1774 lines, and it is
+Our largest file right now is `handlers.py` at 1793 lines, and it is
 **healthy**. It is large because four handlers share one shape. That
 repetition is cheap: there is one proven skeleton, and a fix to the skeleton
 breaks four call sites *identically*. Nothing can drift.
@@ -478,7 +478,7 @@ its current size declared.** `AUTO`
 `tests/test_size_budget.py`, against the `<!-- current: file=N -->`
 declarations that `test_tech_debt_doc_sizes.py` already keeps honest.
 
-`handlers.py` is 1774 and is registered. The threshold is 1000 because
+`handlers.py` is 1793 and is registered. The threshold is 1000 because
 that is above every module that is not in the register and below the one
 that is — a limit set by the tree, and the tree is allowed to be above it
 only through a written exception. The register is the place where "this
@@ -2741,6 +2741,73 @@ model — the 4 GiB ceiling is the stack's own setting. This rule is about
 who keeps that promise true, and about the check that notices when it
 stops being true.
 
+### 3.29 An answer that outlives the quote it cannot keep
+
+**X-39 — When the message the bot answers is gone, the answer still goes
+out — as a plain message, in the same topic.** `AUTO`
+`tests/test_reply_after_the_answered_message_is_gone.py`.
+
+On 2026-12-06 the live proof of the file door found a second defect, and
+the chat had it too. The bot answers a message that is gone — the
+operator deleted it, or the delete tool took it — and Telegram refuses
+the reply:
+
+    telegram.error.BadRequest: Message to be replied not found
+
+For that one refusal the bot has a fallback: `allow_sending_without_reply`,
+send the answer even if the quoted one is missing. The quote is lost; the
+answer is not. That fallback is from 2026-10-26, and it was **broken**:
+it set the flag and called `reply_text` again — but `reply_text` ALWAYS
+builds `reply_parameters` (that is how a reply says what it replies to),
+and PTB refuses the two together:
+
+    ValueError: `allow_sending_without_reply` and `reply_parameters`
+    are mutually exclusive.
+
+So the fallback raised a ValueError, the handler caught it, sent a failure
+notice the same way, got the same ValueError, and **the answer was lost** —
+in the one case the fallback exists for. The chat saw:
+
+    [ERR text] ValueError: `allow_sending_without_reply` and `reply_parameters`
+    are mutually exclusive.
+
+and nothing else. The bot looked alive (the reasoning bubble, the
+record, the log) and the answer was simply not there.
+
+The rule: **an answer that cannot keep its quote still goes out.** Three
+things have to be true of the way it goes out, and each one is a tripwire:
+
+  * **it goes out as a plain message.** `reply_text` cannot do it — PTB
+    refuses the flag and the `reply_parameters` together — so the
+    fallback sends through the bot: `send_message`, no quote, and the
+    flag;
+  * **it keeps the topic.** A forum topic is addressed by
+    `message_thread_id`; without it the answer lands in the General
+    topic of the same group, which is a different conversation;
+  * **only that refusal is swallowed.** A message that is too long, or a
+    chat the bot may not write to, is not a missing quote: it has to keep
+    travelling, or the bot would answer with something the user cannot
+    see.
+
+And the fake in the tripwire has to say what PTB says. The old fake
+answered the second `reply_text` happily, so the broken fallback looked
+fine: the test could not fail on it. The fake now refuses the flag the
+way PTB refuses it.
+
+Checked by `tests/test_reply_after_the_answered_message_is_gone.py` (5):
+the answer goes out without the quote, through the bot and not through a
+second `reply_text`; the answer never carries the flag and the reply at
+once; the topic is kept; another `BadRequest` is not swallowed; and a
+normal reply is not retried. The mutation harness
+`scripts/mutation_harness_reply_without_quote.py` (7 mutations) carries
+all four defects — group A (the behaviour) and group B (the tripwire gone
+together with it).
+
+What this rule does NOT do: it does not make the bot answer a message it
+cannot see, and it does not change when the answer is sent. It is about
+the one case where Telegram says "I cannot quote that" and the bot must
+still say its piece.
+
 ---
 
 ## 4. Rules for the reviewer and the harness
@@ -3001,6 +3068,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_tool_pulse.py` | 9 | The bubble says what is running and for how long -- and stops saying it the moment the work is done |
 | `test_sandbox_workspace_unit.py` | 10 | The ceiling the shell was promised has an owner, and the owner runs before the daemon brings the containers up |
 | `test_smoke_test_script.py` | 47 | The deploy asks the shell itself, and the token it asks with is never printed |
+| `test_reply_after_the_answered_message_is_gone.py` | 5 | The answer outlives the quote it cannot keep |
 
 200 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
@@ -3029,7 +3097,7 @@ costs more than a `W605` — a decision already made and recorded.
 **Type hints.** The repository has almost none. Adding them now is cosmetics
 with no observed incident behind it.
 
-**"Files must be under N lines."** Data is against it: `handlers.py` is 1774 and
+**"Files must be under N lines."** Data is against it: `handlers.py` is 1793 and
 healthy, because it is repetition of one checked shape, not a mixture.
 
 **"Write tests for everything."** What works is §2 and T-8 — *extraction requires
@@ -3272,6 +3340,6 @@ mutation and an untracked test file.
 > The one thing that is a number is a budget, and it is a number for a
 > particular reason: it is the cheapest way to notice that something grew
 > while nobody was looking. A budget does not decide what a monolith is —
-> `handlers.py` is 1774 lines and healthy — it only decides when somebody
+> `handlers.py` is 1793 lines and healthy — it only decides when somebody
 > has to write down why. That is where the judgement lives: in the
 > exception, with a date, a reason and a trigger.

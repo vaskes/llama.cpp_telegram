@@ -8,14 +8,57 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.44.1-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.44.2-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.44.2-stable`.** The next cycle starts here.
+
+## [v0.44.2-stable] — 2026-12-06 — The answer that outlives the quote
+
 **After `v0.44.1-stable`.** The next cycle starts here.
+
+### The fallback that lost the answer
+
+The live proof of the file door found this one, and it was in the chat all
+along. The bot answers a message that is gone — the operator deleted it,
+or the delete tool took it — and Telegram refuses the reply:
+
+    telegram.error.BadRequest: Message to be replied not found
+
+For that one refusal there is a fallback, from 2026-10-26:
+`allow_sending_without_reply`, send the answer even if the quoted one is
+missing. The quote is lost; the answer is not.
+
+The fallback was **broken**. It set the flag and called `reply_text` again
+— but `reply_text` ALWAYS builds `reply_parameters`, and PTB refuses the
+two together:
+
+    ValueError: `allow_sending_without_reply` and `reply_parameters`
+    are mutually exclusive.
+
+So the fallback raised a ValueError, the handler caught it, sent a failure
+notice the same way, got the same ValueError, and **the answer was lost** —
+in the one case the fallback exists for. The chat saw the error line and
+nothing else.
+
+Now the answer goes out as a plain message, in the same topic: through the
+bot (`send_message`, not `reply_text`, so no `reply_parameters` is
+built), with the flag, and with `message_thread_id` kept so it lands in
+the topic the question came from. And only that refusal is swallowed — a
+message that is too long is not a missing quote and still travels.
+
+The fake in the tripwire now says what PTB says: `reply_text` refuses
+the flag. The old fake answered the second call happily, so the broken
+fallback looked fine to the test.
+
+CODEBOOK 3.29 (X-39). The tripwire is
+`tests/test_reply_after_the_answered_message_is_gone.py` (5); the mutation
+harness `scripts/mutation_harness_reply_without_quote.py` carries all four
+defects (7 mutations, group A and group B).
 
 ## [v0.44.1-stable] — 2026-12-06 — The guard that said "not configured" on the host that has one
 
