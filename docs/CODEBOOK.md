@@ -2679,6 +2679,16 @@ test now asks the side-car the same question the bot asks, the same way:
 alive is the whole chain: proxy, agent, workspace, command. A host with no
 sandbox configured says SKIP — a *visible* skip, never a quiet pass.
 
+And the address comes from three places, in this order: the environment,
+the bot's `.env`, and the deployment's compose file. The third one is
+there because the first version of the check read only the first two, and
+deployed on the very host it was written for it said **SKIP** — on a host
+that has a sandbox. The `.env` carries the sandbox's TOKEN and says
+nothing about where the side-car is; the address is in the compose file,
+once, as a default, and the container runs with it. A SKIP that is wrong
+is worse than no check at all: it says "nothing to see here" in the voice
+of a fact.
+
 **The silent part, which is the part that bites.** The first version of the
 unit had no `[Unit]` section. systemd's answer was one line —
 `Assignment outside of section. Ignoring.` — and then it started the unit
@@ -2706,7 +2716,7 @@ boot; it mounts the path the stack binds; it uses the stack's own
 installer installs the unit that is in the tree; the installer mounts the
 ceiling before it starts the unit.
 
-And by `tests/test_smoke_test_script.py` (44, ten of them new): the
+And by `tests/test_smoke_test_script.py` (47, thirteen of them new): the
 shell's answer passes the check; a side-car that does not answer fails it;
 a command that failed fails it; a command that ran and printed nothing
 fails it; **the token is never printed** — not in the output and not in the
@@ -2714,9 +2724,9 @@ report; the sandbox's address and token come from the bot's `.env` when
 the environment does not carry them; the environment wins over the file; a
 host without a sandbox is a skip and not an error.
 
-The mutation harness `scripts/mutation_harness_sandbox_ceiling.py` (18
-mutations) carries all eleven defects — group A (the behaviour) and group
-B (the tripwire gone together with it). One of the eleven **survived** the
+The mutation harness `scripts/mutation_harness_sandbox_ceiling.py` (20
+mutations) carries all twelve defects — group A (the behaviour) and group
+B (the tripwire gone together with it). One of the defects **survived** the
 first time it ran, and that is the interesting part: the tripwire looked
 for the NAME of the stack's setup script, and the installer mentions that
 name twice before it ever runs it — once to check that the script is
@@ -2990,7 +3000,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_prompts.py` | 19 | The prompt's text is pinned, and the policy sections survive any rewording |
 | `test_tool_pulse.py` | 9 | The bubble says what is running and for how long -- and stops saying it the moment the work is done |
 | `test_sandbox_workspace_unit.py` | 10 | The ceiling the shell was promised has an owner, and the owner runs before the daemon brings the containers up |
-| `test_smoke_test_script.py` | 44 | The deploy asks the shell itself, and the token it asks with is never printed |
+| `test_smoke_test_script.py` | 47 | The deploy asks the shell itself, and the token it asks with is never printed |
 
 200 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.

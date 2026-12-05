@@ -8,14 +8,45 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.44.0-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.44.1-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.44.1-stable`.** The next cycle starts here.
+
+## [v0.44.1-stable] — 2026-12-06 — The guard that said "not configured" on the host that has one
+
 **After `v0.44.0-stable`.** The next cycle starts here.
+
+### The first version of the check read the wrong file
+
+v0.44.0-stable put the sandbox into the deploy's smoke test, and the
+deploy said:
+
+    - sandbox: the sandbox is not configured here (no AGENT_STACK_URL and AGENT_STACK_TOKEN)
+
+On the host that HAS a sandbox. The check read the bot's `.env` -- and
+the `.env` carries the sandbox's TOKEN and says nothing about where the
+side-car is. The address is in the compose file, once, as a default:
+
+    AGENT_STACK_URL=${AGENT_STACK_URL:-http://127.0.0.1:8090}
+
+and the bot container runs with that default. So the guard was a guard
+that never fired on the host it was written for: a SKIP is not a pass,
+but a SKIP that is **wrong** is worse than no check at all, because it
+says "nothing to see here" in the voice of a fact.
+
+Three sources now, in this order: the environment, then the `.env`, then
+the compose file. A host with none of them says SKIP -- and the SKIP now
+names all three, so a reader can see what it looked at.
+
+The tripwires are `tests/test_smoke_test_script.py` (47, thirteen of them
+new); the mutation harness
+`scripts/mutation_harness_sandbox_ceiling.py` carries the defect too --
+"the compose file's address is never read" -- group A and group B.
 
 ## [v0.44.0-stable] — 2026-12-06 — The shell answers, and the ceiling that lets it answer
 
