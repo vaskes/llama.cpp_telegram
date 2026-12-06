@@ -17,6 +17,44 @@ this file is the human-readable summary.
 
 **After `v0.44.4-stable`.** The next cycle starts here.
 
+### The machine counts the copies, and a person looks at the chat
+
+The operator's question (2026-12-06): the bot delivers a file twice, the
+answer-files feature has never been checked by a human, and the two open
+items of that checklist are a follow-up about the file and a
+reasoning-only answer. What is missing is a person looking at the chat --
+and the question that has to be answered first is WHEN and WHERE.
+
+`scripts/file_delivery_check.py` does the half a machine can do: it reads
+the log and the bot's own ledger, says which file went out in which turn,
+in which chat and which topic, and counts the copies. It prints the
+checklist a person has to walk through, with the chat and the topic -- so
+"where" is a fact and not a memory.
+
+The counting had to be exact, and the first two versions were not:
+
+  * the same file NAME is not a copy -- the model rewrites a file under
+    the same name in a later iteration of the same turn, and that is a
+    new file;
+  * two turns can be in flight at once, and the log interleaves their
+    lines -- so a delivery belongs to the turn whose
+    `[dispatch] processed update_id=...` comes next, not to the range of
+    lines that follows it. The first version called two ordinary turns a
+    double delivery, and the second called four;
+  * and a send that timed out is not a copy: the file went out, Telegram
+    just did not answer in time -- and repeating it is exactly what the
+    fix stopped doing.
+
+Measured on the production log (llmhost1, 2026-12-06, the whole history):
+**no double delivery**. The apparent one was two concurrent turns, each
+delivering `PLAN.md` once. The bot's own ledger says 51 messages in the
+group and 11 in the private chat, and the history still carries the last
+file -- which is what makes the follow-up question possible at all.
+
+`tests/test_file_delivery_check.py` (10 tests) holds the rules, including
+that the database is opened READ-ONLY: the live base is the operator's,
+and a check that writes to it is a defect, not a check.
+
 ### The deployment has to say so
 
 The bot believes in four numbers about the side-car it talks to: the file

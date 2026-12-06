@@ -3082,10 +3082,11 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_prompts.py` | 19 | The prompt's text is pinned, and the policy sections survive any rewording |
 | `test_tool_pulse.py` | 9 | The bubble says what is running and for how long -- and stops saying it the moment the work is done |
 | `test_sandbox_workspace_unit.py` | 7 | The ceiling the shell was promised has an owner, and the owner runs before the daemon brings the containers up |
+| `test_file_delivery_check.py` | 10 | The machine counts the copies of a delivered file, and it does not invent them |
 | `test_smoke_test_script.py` | 64 | The deploy asks the shell itself, the token it asks with is never printed, and the deployment has to say the same numbers the bot believes |
 | `test_reply_after_the_answered_message_is_gone.py` | 5 | The answer outlives the quote it cannot keep |
 
-202 test files in total; the table above is the ones that guard a rule in
+203 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
 
 **One known deliberate bypass:** the ruff CI job is advisory and does not gate
