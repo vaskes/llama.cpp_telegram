@@ -8,14 +8,27 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.44.5-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.44.6-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
-**After `v0.44.5-stable`.** The next cycle starts here.
+**After `v0.44.6-stable`.** The next cycle starts here.
+
+## [v0.44.6-stable] — 2026-12-06 — The gate, the ledger, and a report that says when it did not look
+
+**What this release is, in one line:** the checks around the bot, not the
+bot. Nothing under `telegram-bot/` moved since `v0.44.5-stable` —
+`git diff --name-only v0.44.5-stable..HEAD` returns scripts, tests, docs
+and the git hook — so the image this release carries differs from the
+running one by the deploy-side files and the harness, not by any code a
+chat turn touches. It is shipped because a check that cannot fail is worse
+than no check, and three of them could not fail.
+
+Four defects of one class were found and closed. Each of them reported
+success in the voice of a fact:
 
 ### The ledger stopped quoting the present from memory
 

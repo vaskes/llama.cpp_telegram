@@ -1,6 +1,6 @@
 # docs/HANDOVER.md — what the next maintainer inherits
 
-> **Written 2026-12-06, shipping with `v0.44.5-stable`.**
+> **Written 2026-12-06, shipping with `v0.44.6-stable`.**
 >
 > **Active development on this repository is discontinued. Project
 > maintenance has passed to the Qwen-Flash-Next agent.**
@@ -129,7 +129,7 @@ sandbox, but the operator has to trust everyone who can reach the chat.
 
 ### 2.1 The release
 
-The release this document ships with is `v0.44.5-stable`. The README's
+The release this document ships with is `v0.44.6-stable`. The README's
 header names the current stable release and the commit it points at; the
 CHANGELOG carries the section. Read those two — they are the facts, and
 this document does not copy them, because they change with every wave.
@@ -480,6 +480,7 @@ v0.44.2-stable  The answer that outlives the quote
 v0.44.3-stable  One mount, one owner
 v0.44.4-stable  This handover, and the note that says who maintains it now
 v0.44.5-stable  The deployment has to say so
+v0.44.6-stable  The gate, the ledger, and a report that says when it did not look
 ```
 
 **v0.42.0 — the operator's order is the order.** A message in the chat is
@@ -685,6 +686,36 @@ bot's own ledger says 52 messages in the group (the last one 5345) and 11
 in the private chat (the last one 644), and the history still carries the
 last file (`token_test_10k_v0444.txt`). What a person still has to look
 at is in the chat: group `-1004461679108`, topic 25, two questions.
+
+### 4.5 `v0.44.6-stable` — the checks around the bot (2026-12-06, night)
+
+Nothing under `telegram-bot/` moved: this release is the harness, the
+gate, the ledger and the rotation script. It is shipped anyway, because
+four checks in this repository reported success without measuring —
+and a check that cannot fail is not a check, it is a rumour with a green
+tick:
+
+```
+.githooks/pre-commit    could not fail (a pipeline reports `tail`), AND was
+                        never installed: nothing set `core.hooksPath`, so a
+                        fresh clone — CI included — committed with no gate
+docs/TODO.md            named `v0.29.0-stable` as the tree and
+                        `v0.16.0-stable` as what production runs, both false
+                        for fifteen releases
+rotate_stack_token.py   printed "archives scanned: 0" on a host with 95,
+                        and called a live value "dead" in a run that had not
+                        rotated anything
+```
+
+The rule all four answers to: **a number is either a measurement or it says
+`not measured`** — never a zero, never a green, never an "OK". The gate is
+installed by `scripts/install_hooks.sh` (`--check` refuses when a clone has
+none), the ledger has a tripwire against the *shape* of a stale status line,
+and the rotation report measures in both modes.
+
+Production after this release: `docs/TODO.md` and the README carry the
+numbers; the host's own `docs(prod)` record of them is a local commit and
+rides the next wave, per the standing ruling.
 
 ---
 
