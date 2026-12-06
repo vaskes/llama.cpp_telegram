@@ -109,7 +109,7 @@ include the sandbox source. Operators must:
      pinned version is the side-car the bot was tested against, so a
      clone of `main` can carry a side-car the bot does not expect:
      ```bash
-     git clone --recurse-submodules --branch v0.44.2-stable \
+     git clone --recurse-submodules --branch v0.44.3-stable \
          https://github.com/vaskes/llama.cpp_telegram.git
      ```
      Or, if already cloned:
@@ -208,9 +208,10 @@ Measured on the production host, 2026-12-06: `tb-sandbox-agent` in
 So the ceiling has an owner, and the owner runs before the daemon:
 
 ```bash
-bash /opt/telegrambot/sandbox/tools/setup-workspace.sh \
-    /opt/telegrambot/sandbox-workspace 4g
-systemctl enable --now telegrambot-sandbox-workspace.service
+bash /opt/telegrambot/sandbox/tools/install-workspace-unit.sh \
+    /opt/telegrambot/sandbox \
+    /opt/telegrambot/.env.sandbox \
+    /opt/telegrambot/sandbox-workspace
 ```
 
 The unit says `Before=docker.service` and `PartOf=docker.service`, so a
@@ -223,13 +224,20 @@ outside a section and says so once (`Assignment outside of section.
 Ignoring.`), and then starts the unit anyway — green, enabled, and with
 the ordering it exists for not in force.
 
-In this repository the unit is
-`scripts/telegrambot-sandbox-workspace.service`, and
-`scripts/install_sandbox_workspace_unit.sh` installs it. The host keeps
-no git, so the installer is a step somebody runs there by hand. The
-deploy's smoke test asks the side-car itself (`POST {AGENT_STACK_URL}/bash`
-with the bearer token) and passes only when a command comes back with
-exit 0 — a container that is `Up` is not a shell that runs. CODEBOOK 3.28
+In this repository there is **no unit**: the sandbox stack installs the
+owner itself — `owbs-workspace-telegrambot.service`, named after the
+workspace's path, with the path and the size read from
+`/opt/telegrambot/.env.sandbox` — and the stack's deploy refuses to come
+up without that file, so a deployment cannot exist without a boot owner for
+its ceiling. The repository's `scripts/install_sandbox_workspace_unit.sh`
+hands the work to the stack's installer and retires any other unit that
+claims the same mount: one mount, one owner. The deploy's smoke test asks
+the side-car itself (`POST {AGENT_STACK_URL}/bash` with the bearer token)
+and passes only when a command comes back with exit 0 — a container that is
+`Up` is not a shell that runs — and it also asks **who owns the ceiling**:
+an owner that is not enabled, or that does not run before the daemon, is a
+red line. CODEBOOK 3.28
+(X-38) and 3.30 (X-40).
 (X-38).
 
 ## Threat model in detail

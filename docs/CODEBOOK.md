@@ -2661,12 +2661,18 @@ ceiling is an ext4 filesystem in a file of a fixed size, mounted on the host
 and handed to the container as a named volume. The bind captures whatever
 is at the mount point *at the moment the container is created*, so the
 mount has to be a fact before the daemon brings the containers up. The unit
-that says so (`scripts/telegrambot-sandbox-workspace.service`) says
-`Before=docker.service`, `PartOf=docker.service` and `RequiresMountsFor=`
-the mount point, and it is enabled. It needs no docker of its own — the
-stack's own `setup-workspace.sh` does the work, and that script is
-idempotent: an already mounted filesystem is re-asserted, not re-made, and
-the operator's files inside it are left alone.
+that says so is the sandbox stack's own — `owbs-workspace-<slug>.service`,
+named after the workspace's path — and it says `Before=docker.service`,
+`PartOf=docker.service` and `RequiresMountsFor=` the mount point, and it
+is enabled. It needs no docker of its own — the stack's own
+`setup-workspace.sh` does the work, and that script is idempotent: an
+already mounted filesystem is re-asserted, not re-made, and the operator's
+files inside it are left alone.
+
+(Who owns that unit, and who installs it, is 3.30: the first version of
+this rule put a unit of its own in this repository, and the host's truth
+turned out to be another story.)
+
 
 **Half two — the deploy asks the shell, not the container.** A container
 that is `Up` is not a shell that runs: the agent in this incident was
@@ -2696,50 +2702,58 @@ anyway: green, enabled, and the ordering the unit exists for **not in
 force**. The ceiling was mounted after the daemon had already brought the
 containers up, which is the exact failure the unit is there to prevent, and
 nothing but that one line said so. So the unit's own shape is a tripwire:
-it has a `[Unit]` section, and that section comes before `[Service]`.
+it has a `[Unit]` section, and that section comes before `[Service]` — and
+the deploy checks the shape of the unit that is actually installed (3.30).
 
-**And the host keeps no git.** The unit on the production host is a file
-somebody made by hand during the incident — a file nobody can review and
-nobody can reproduce. So the repository is where it lives
-(`scripts/telegrambot-sandbox-workspace.service`) and the host's copy is
-installed by a script that is in the repository too
-(`scripts/install_sandbox_workspace_unit.sh`). It sits in `scripts/` and
-not in `systemd/` because `systemd/` holds the units of this repository's
-own services, while this one belongs to the sandbox stack that lives next to
-it on the host — so the file and the thing that installs it stay together.
+**And the host keeps no git — but the stack does.** The unit on the
+production host was, in the first version of this rule, a file somebody made
+by hand during the incident: a file nobody can review and nobody can
+reproduce. The fix was to put it in this repository; the better fix, found
+on the host a day later, is that the sandbox stack installs it itself, from
+its own repository, with its own name and its own knob file (3.30). So
+this repository ships no unit of its own any more.
 
-Checked by `tests/test_sandbox_workspace_unit.py` (10): the unit is in the
-tree; it has a `[Unit]` section before its `[Service]`; it says
-`Before=docker.service`; it is `PartOf=docker.service`; it is enabled at
-boot; it mounts the path the stack binds; it uses the stack's own
-`setup-workspace.sh`; the installer is in the tree and is executable; the
-installer installs the unit that is in the tree; the installer mounts the
-ceiling before it starts the unit.
 
-And by `tests/test_smoke_test_script.py` (47, thirteen of them new): the
+Checked by `tests/test_sandbox_workspace_unit.py` (7, rewritten in 3.30):
+the installer is in the tree and is executable; the installer HANDS THE
+CEILING to the stack's own installer — the call, not the name — with the
+stack's environment file and the workspace's path; the repository ships no
+unit of its own; a second owner of the mount is retired; the ceiling is
+checked to be a fact (the path is a mount point); the owner is checked to
+be enabled; and no token is ever printed.
+
+And by `tests/test_smoke_test_script.py` (54, twenty of them new): the
 shell's answer passes the check; a side-car that does not answer fails it;
 a command that failed fails it; a command that ran and printed nothing
 fails it; **the token is never printed** — not in the output and not in the
 report; the sandbox's address and token come from the bot's `.env` when
 the environment does not carry them; the environment wins over the file; a
-host without a sandbox is a skip and not an error.
+host without a sandbox is a skip and not an error; the deploy asks who
+owns the ceiling, and a ceiling without an enabled owner, or with an owner
+that does not run before the daemon, or with a workspace that is not a
+mount point, is a red line.
 
-The mutation harness `scripts/mutation_harness_sandbox_ceiling.py` (20
-mutations) carries all twelve defects — group A (the behaviour) and group
-B (the tripwire gone together with it). One of the defects **survived** the
-first time it ran, and that is the interesting part: the tripwire looked
-for the NAME of the stack's setup script, and the installer mentions that
-name twice before it ever runs it — once to check that the script is
-there, once in the message of a failure. So the installer could stop
-mounting anything and the tripwire would still be green. The tripwire
-looks for the CALL now.
 
-What this rule does NOT do: it does not make the host's own deploy script
-install the unit (that script is the source of truth and does not live in
-the repository), and it does not change what the side-car promises the
-model — the 4 GiB ceiling is the stack's own setting. This rule is about
-who keeps that promise true, and about the check that notices when it
-stops being true.
+The mutation harness `scripts/mutation_harness_sandbox_ceiling.py` (25
+mutations) carries all fifteen defects — group A (the behaviour) and group
+B (the tripwire gone together with it). Two of the defects **survived**
+the first time they ran, and that is the interesting part. The first one:
+the tripwire looked for the NAME of the stack's setup script, and the
+installer mentions that name twice before it ever runs it — once to check
+that the script is there, once in the message of a failure. So the
+installer could stop mounting anything and the tripwire would still be
+green. The tripwire looks for the CALL now. The second one, and it is the
+same lesson wearing different clothes: the tripwire that watches the
+handover counted the calls, and the dry run calls the same script with
+`--dry-run` in front — so a tripwire that counted that call as the
+handover stayed green against an installer that had stopped handing
+anything over. The tripwire counts the real call now.
+
+What this rule does NOT do: it does not change what the side-car promises
+the model — the 4 GiB ceiling is the stack's own setting. This rule is
+about who keeps that promise true, and about the check that notices when
+it stops being true.
+
 
 ### 3.29 An answer that outlives the quote it cannot keep
 
@@ -2915,7 +2929,7 @@ Every mutation caught in this repository was caught by a tripwire, and every bug
 found was found by running the thing or by a mutation. `2074 passed` coexisted
 with a bot that lost every message.
 
-**H-13 — A comment inside a `\`-continued line is not a comment.**
+**H-13 — A comment inside a ``-continued line is not a comment.**
 `JUDGEMENT`
 
 The lint job was red for a hundred consecutive runs and had never once
@@ -3325,6 +3339,60 @@ mutation and an untracked test file.
 > rewrite is reversible.
 
 ---
+
+### 3.30 One mount, one owner
+
+**X-40 — The ceiling of a workspace has ONE owner, and the deploy asks whether
+that owner is there.** `AUTO`
+`tests/test_sandbox_workspace_unit.py`, `tests/test_smoke_test_script.py`.
+
+The rule in 3.28 put a unit in this repository and called it the owner of the
+bot's workspace. On the production host that turned out to be another story,
+and the host is the truth: the unit that owns the bot's workspace is
+`owbs-workspace-telegrambot.service`, and the sandbox STACK installs it —
+its name comes from the workspace's path, so two deployments on one host get
+two units and neither can take the other's away; it reads the path and the
+size from the stack's own environment file
+(`/opt/telegrambot/.env.sandbox`); and the stack's own deploy
+(`tools/recreate.sh`) installs it and **refuses to come up** without that
+environment file — a deployment cannot exist without a boot owner for its
+ceiling.
+
+So the repository's own unit was a **second owner of one mount**, and the
+stack's own history says what that costs: "the unit was installed BY HAND,
+under ONE name, for TWO deployments that share one host: the second
+installation overwrote the first, and the bot's workspace was left with no
+unit at all" (2026-12-05).
+
+Three rules, and each one is a fact somebody can check:
+
+  * **one mount, one owner.** The repository ships no unit. Its installer
+    hands the work to the stack's installer — the CALL, with the stack's
+    environment file and the workspace's path — and retires any OTHER unit
+    that claims the same mount. Two owners of one path is a fight at every
+    boot, and the second one to mount it loses;
+  * **the ceiling is a fact, not a promise.** After the handover the
+    installer checks that the path is a mount point and that the owner is
+    enabled — an owner that is not enabled loses the ceiling at the next
+    boot, and the stack comes up against a plain directory;
+  * **the deploy asks who owns the ceiling.** The smoke test reads the
+    stack's environment file and asks the host: is the owner enabled, does
+    it run before `docker.service`, is the workspace a mount point. Each of
+    those is the silent failure of 2026-12-05, and the deploy is the one
+    place that can see it. A host with no sandbox stack says SKIP — a
+    visible skip, never a quiet pass.
+
+And the lesson from the harness, which is the same one twice: the tripwire
+that watches the handover counts the calls, and the dry run calls the same
+script with `--dry-run` in front. A tripwire that counted that call as the
+handover stayed green against an installer that had stopped handing anything
+over — the defect SURVIVED, and the tripwire counts the real call now.
+
+Checked by `tests/test_sandbox_workspace_unit.py` (7) and
+`tests/test_smoke_test_script.py` (54, seven of them new). The mutation
+harness `scripts/mutation_harness_sandbox_ceiling.py` (25 mutations) carries
+all fifteen defects — group A (the behaviour) and group B (the tripwire gone
+together with it).
 
 ## One paragraph, if you remember nothing else
 

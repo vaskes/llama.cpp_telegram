@@ -34,7 +34,7 @@
 | Production interpreter | Python **3.11** (`telegram-bot/Dockerfile` pins `python:3.11-slim`) |
 | Production modules | the top-level modules of `telegram-bot/` -- the map and the count are in `docs/ARCHITECTURE.md`, recomputed from the tree by `tests/test_docs_current.py` (plus `personal_tools/`, `prompt_text/`, `commands/`) -- the sandbox contract lives in `personal_tools/`, so the top-level count does not move for that |
 | In-tree selftest | `selftest.py` (239 lines) + 7 leaf modules, `_selftest` = 111 lines |
-| Open review cycle | none — the cycle of the TODO's code items (6 to 10) closed on 2026-10-27, the operator answered the four open questions on 2026-10-28, and the refusal list is in production since 2026-10-28 (`v0.15.1-stable`). What is left is the measurement backlog and the CI job that would run the harnesses. **The measurement backlog is closed** (2026-10-29): the "five harnesses that still measure nothing" is corrected here -- a scanner that reads every shape the harnesses use finds **779 anchors, 0 dead** (it found 39 dead anchors and 17 unreadable ones before), and a refused or invalid mutation now **fails the run** in all 40 harnesses instead of being counted, printed and ignored. **The CI job now exists** (2026-10-29, `.github/workflows/mutation-nightly.yml`): it builds the test image and runs one harness per night, rotating, so a full cycle takes about a month -- the cheap freshness half was already in the pytest job. The one harness that needs the production host carries a `REQUIRES_HOST` marker and stays a manual run |
+| Open review cycle | none — the cycle of the TODO's code items (6 to 10) closed on 2026-10-27, the operator answered the four open questions on 2026-10-28, and the refusal list is in production since 2026-10-28 (`v0.15.1-stable`). What is left is the measurement backlog and the CI job that would run the harnesses. **The measurement backlog is closed** (2026-10-29): the "five harnesses that still measure nothing" is corrected here -- a scanner that reads every shape the harnesses use finds **785 anchors, 0 dead** (it found 39 dead anchors and 17 unreadable ones before), and a refused or invalid mutation now **fails the run** in all 40 harnesses instead of being counted, printed and ignored. **The CI job now exists** (2026-10-29, `.github/workflows/mutation-nightly.yml`): it builds the test image and runs one harness per night, rotating, so a full cycle takes about a month -- the cheap freshness half was already in the pytest job. The one harness that needs the production host carries a `REQUIRES_HOST` marker and stays a manual run |
 
 The numbers in `TECH-DEBT.md` are `splitlines()`-based and are recomputed by
 `tests/test_tech_debt_index.py`, which fails if they go stale.
@@ -245,17 +245,37 @@ complete". The operator's files were still in it (32 MB used, 3.7 GiB
 free). The path itself was proved live: `POST http://127.0.0.1:8090/bash`
 answered `{"stdout":"alive-from-sandbox","exit_code":0,"duration_ms":6}`.
 
-**Closed in the repository.** The ceiling now has an owner:
-`scripts/telegrambot-sandbox-workspace.service` (`Before=docker.service`,
-`PartOf=docker.service`, `RequiresMountsFor=`, enabled) and
-`scripts/install_sandbox_workspace_unit.sh`, which mounts the ceiling with
-the stack's own idempotent script and installs the unit. And the deploy's
-smoke test now **asks the shell** instead of looking at the container:
-`scripts/smoke_test.py` posts the bot's own `/bash` request with the
-bearer token and passes only on `exit_code == 0` and the marker — a host
-without a sandbox says SKIP, never a quiet pass. CODEBOOK 3.28 (X-38);
-`tests/test_sandbox_workspace_unit.py` (10) and
-`tests/test_smoke_test_script.py` (8 new).
+**Closed in the repository — and then corrected, because the host's truth
+was another story.** The ceiling needs an owner: a unit that mounts it
+BEFORE the daemon brings the containers up, because the bind captures
+whatever is at the mount point at the moment the container is created.
+`v0.44.0-stable` shipped that owner, and made the deploy's smoke test
+**ask the shell** instead of looking at the container.
+
+**But the sandbox STACK owns that unit, and it installs it itself.** On the
+production host the owner of the bot's workspace is
+`owbs-workspace-telegrambot.service`: the name comes from the workspace's
+path, the path and the size come from the stack's own environment file
+(`/opt/telegrambot/.env.sandbox`), and the stack's own deploy
+(`tools/recreate.sh`) installs it and **refuses to come up without that
+file** — a deployment cannot exist without a boot owner for its ceiling.
+So the repository's unit was a **second owner of one mount**, and the
+stack's own history says what that costs: "the unit was installed BY HAND,
+under ONE name, for TWO deployments that share one host: the second
+installation overwrote the first, and the bot's workspace was left with no
+unit at all" (2026-12-05).
+
+`v0.44.3-stable` therefore ships no unit of its own: the repository's
+installer hands the work to the stack's installer, retires any other unit
+that claims the same mount, and checks that the ceiling is a FACT — the
+path is a mount point, the owner is enabled. And the deploy's smoke test
+now **asks who owns the ceiling**: the owner named in the stack's
+environment file has to be enabled, has to run before `docker.service`, and
+the workspace has to be a mount point. That is the failure that cost 262
+restarts, and the deploy is the one place that can see it. CODEBOOK 3.30
+(X-40); `tests/test_sandbox_workspace_unit.py` (7) and
+`tests/test_smoke_test_script.py` (7 new).
+
 
 **And one thing was wrong with it, and the deploy's own check said so.**
 `v0.44.0-stable` read the `.env` alone -- and the `.env` carries the
@@ -281,26 +301,16 @@ door's own proof (a synthetic webhook update) went through the bot's
 `allow_sending_without_reply`. That is `v0.44.2-stable`, CODEBOOK 3.29
 (X-39). It was in the chat all along; the proof is what found it.
 
-**Open — the host's deploy script does not install the unit.** The host
-keeps no git, so the unit lives in the repository and the installer runs by
-hand; but `/opt/telegrambot/deploy_bot.sh` — the host's own script, the
-source of truth, and not in this repository — does not call it. So a host
-that was rebuilt from scratch, or a sandbox stack that is recreated on a
-machine where the installer never ran, loses the ceiling again, and the
-only thing that notices is the smoke test turning red.
+**Closed — the owner is the stack's, and the deploy asks about it.** The
+host's own `deploy_bot.sh` does not install the unit, and it does not need
+to: the sandbox stack's own deploy does, and it refuses to come up without
+the environment file that names the owner. What was missing was a *check* —
+something that says "the ceiling has an owner" at the moment the stack is
+brought up. That is `v0.44.3-stable`: the deploy's smoke test asks the host
+who owns the workspace's ceiling, and a ceiling without an enabled owner, or
+with an owner that does not run before the daemon, is a red line in the
+deploy's output.
 
-**What unblocks it (operator's call).** One line in the host's deploy
-script:
-
-    bash /opt/telegrambot/sandbox/tools/setup-workspace.sh \
-        /opt/telegrambot/sandbox-workspace 4g
-    systemctl enable --now telegrambot-sandbox-workspace.service
-
-Recommendation: put it in the deploy script and let the unit's
-`Before=docker.service` do the ordering — the deploy recreates the
-containers, and the ceiling has to be a fact before it does. Until then,
-the installer is a manual step after a host rebuild, and this entry says so
-so that it is not discovered by the next crash loop.
 
 ### The chat got a wall of console noise — the fix is in the repository; the deploy has not run
 
@@ -580,7 +590,7 @@ true here and are not true any more:
   the umbrella form, the per-feature form with and without an expected
   count, the dispatch-split form with its literal patterns, and the
   readme-claims harness that builds its mutations from the tree -- finds
-  **779 anchors, 0 dead**. The first pass of the scanner read two shapes
+  **785 anchors, 0 dead**. The first pass of the scanner read two shapes
   of six and called the rest "unknown", which is "not measured", not "in
   order"; the count is the second pass, and it is recomputed whenever a
   harness joins the collection.
@@ -594,7 +604,7 @@ true here and are not true any more:
 **The cheap half of the CI job is in the tree** (`19044a2`): the
 freshness tripwire the TODO named as the alternative -- a check that
 goes red when a harness's pattern stops matching its tree -- runs on
-every pytest now, in a second, and covers 779 anchors. What is left
+every pytest now, in a second, and covers 785 anchors. What is left
 is the expensive half: a job that actually *runs* the harnesses and
 sees the mutations caught.
 

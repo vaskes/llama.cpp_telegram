@@ -8,14 +8,66 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.44.2-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.44.3-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.44.3-stable`.** The next cycle starts here.
+
+## [v0.44.3-stable] — 2026-12-06 — One mount, one owner
+
 **After `v0.44.2-stable`.** The next cycle starts here.
+
+### The repository had a second owner of one mount
+
+`v0.44.0-stable` gave the sandbox's workspace a boot owner: a unit in
+this repository (`scripts/telegrambot-sandbox-workspace.service`) and a
+script that installed it. It worked, and then the host said otherwise.
+
+On the production host the unit that owns the bot's workspace is
+`owbs-workspace-telegrambot.service` — and the sandbox STACK installs it:
+
+  * the name comes from the workspace's path, so two deployments on one
+    host get two units and neither can take the other's away;
+  * the path and the size come from the stack's own environment file
+    (`/opt/telegrambot/.env.sandbox`);
+  * the stack's deploy (`tools/recreate.sh`) installs it, and **refuses to
+    come up** without that file — a deployment cannot exist without a boot
+    owner for its ceiling.
+
+So the repository's unit was a **second owner of one mount** — and the
+stack's own history says what that costs: "the unit was installed BY HAND,
+under ONE name, for TWO deployments that share one host: the second
+installation overwrote the first, and the bot's workspace was left with no
+unit at all" (2026-12-05).
+
+This release therefore ships **no unit at all**:
+
+  * the repository's installer hands the work to the stack's installer
+    (the CALL, with the stack's environment file and the workspace's
+    path) and retires any other unit that claims the same mount;
+  * it then checks that the ceiling is a FACT: the path is a mount point
+    and the owner is enabled;
+  * and the deploy's smoke test now **asks who owns the ceiling** — the
+    owner has to be enabled, has to run before `docker.service`, and the
+    workspace has to be a mount point. That is the failure that cost 262
+    container restarts and a dead shell, and the deploy is the one place
+    that can see it.
+
+The lesson from the harness, which is the same lesson twice: the tripwire
+that watches the handover counts the calls, and the dry run calls the same
+script with `--dry-run` in front — so a tripwire that counted that call as
+the handover stayed green against an installer that had stopped handing
+anything over. The tripwire counts the real call now.
+
+CODEBOOK 3.30 (X-40). The tripwires are
+`tests/test_sandbox_workspace_unit.py` (7) and
+`tests/test_smoke_test_script.py` (54); the mutation harness
+`scripts/mutation_harness_sandbox_ceiling.py` carries all fifteen defects
+(25 mutations, group A and group B).
 
 ## [v0.44.2-stable] — 2026-12-06 — The answer that outlives the quote
 
