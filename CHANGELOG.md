@@ -17,6 +17,43 @@ this file is the human-readable summary.
 
 **After `v0.44.5-stable`.** The next cycle starts here.
 
+### The rotation stops rewriting the operator's history
+
+A stack token was rotated on the production host on 2026-12-06, and the
+procedure that did it scrubbed the dead value out of **93 backup
+archives** — re-gzipping every one of them. The value was already dead, so
+what that bought was nothing and what it cost was the history: no state
+before that rotation can be read back any more.
+
+`scripts/rotate_stack_token.py` is the version that keeps the rule and
+loses the damage:
+
+  * the **live** files are rewritten atomically (`.env.sandbox`,
+    `bot/app/.env`), and a file under `backups/` is never a live file,
+    whatever the pattern list grows;
+  * the archives are **counted and left alone**, and the count is printed
+    — silence about a dead secret is not the answer either;
+  * a placeholder is refused, in the current value and in the minted one
+    (the same rule the side-car repository holds);
+  * two live files that disagree are a refusal, not a coin toss;
+  * the recreation names the order the ceiling needs — remove, mount,
+    install the boot owner, `up -d --no-build` — and refuses to run
+    without `AGENT_ENV_FILE`, `AGENT_WORKSPACE_PATH` and
+    `AGENT_WORKSPACE_SIZE`. It never builds: this host has no route to
+    Azure Front Door, measured 2026-12-06 — the TLS handshake to
+    `cdn.playwright.dev` does not complete over IPv4 or IPv6 (3/3), while
+    `github.com` and `registry.npmjs.org` answer 200. `recreate.sh` in the
+    side-car repository builds unconditionally and cannot be used here.
+
+`tests/test_rotate_stack_token.py` (23 tests, 33 collected cases) holds those rules, and the
+mutations were run the way the CODEBOOK asks: seven of them, six caught
+(the placeholder check, the disagreement refusal, the `--build`
+substitution, the boot-owner requirement, the atomic write, the dry run,
+the dropped backups filter). The one that survived is the intended
+defence: adding a `backups/*/.env*` pattern to the list changes nothing,
+because the filter already refuses it — that is the exact defect this
+script replaces.
+
 ## [v0.44.5-stable] — 2026-12-06 — The deployment has to say so
 
 **After `v0.44.4-stable`.** The next cycle starts here.
