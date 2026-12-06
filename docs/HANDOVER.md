@@ -1,6 +1,6 @@
 # docs/HANDOVER.md — what the next maintainer inherits
 
-> **Written 2026-12-06, shipping with `v0.44.4-stable`.**
+> **Written 2026-12-06, shipping with `v0.44.5-stable`.**
 >
 > **Active development on this repository is discontinued. Project
 > maintenance has passed to the Qwen-Flash-Next agent.**
@@ -129,7 +129,7 @@ sandbox, but the operator has to trust everyone who can reach the chat.
 
 ### 2.1 The release
 
-The release this document ships with is `v0.44.4-stable`. The README's
+The release this document ships with is `v0.44.5-stable`. The README's
 header names the current stable release and the commit it points at; the
 CHANGELOG carries the section. Read those two — they are the facts, and
 this document does not copy them, because they change with every wave.
@@ -479,6 +479,7 @@ v0.44.1-stable  The guard that said "not configured" on the host that has one
 v0.44.2-stable  The answer that outlives the quote
 v0.44.3-stable  One mount, one owner
 v0.44.4-stable  This handover, and the note that says who maintains it now
+v0.44.5-stable  The deployment has to say so
 ```
 
 **v0.42.0 — the operator's order is the order.** A message in the chat is

@@ -8,12 +8,16 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.44.4-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.44.5-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
+
+**After `v0.44.5-stable`.** The next cycle starts here.
+
+## [v0.44.5-stable] — 2026-12-06 — The deployment has to say so
 
 **After `v0.44.4-stable`.** The next cycle starts here.
 

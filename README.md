@@ -13,14 +13,14 @@
 > was built, what was not, and what is still open is written down in the
 > handover document, **[docs/HANDOVER.md](docs/HANDOVER.md)**.
 >
-> **Current stable: `v0.44.4-stable`** (2026-12-06, commit `c0877e8`).
+> **Current stable: `v0.44.5-stable`** (2026-12-06).
 > Pin to a tag — see the clone command below.
 >
 > ⚠️ **Do NOT `git clone <url>` without `--branch`.** The default
 > branch is bleeding-edge and may include unreleased refactors
 > that have not been human-tested. Pin to a tag:
 > ```bash
-> git clone --branch v0.44.4-stable https://github.com/vaskes/llama.cpp_telegram.git
+> git clone --branch v0.44.5-stable https://github.com/vaskes/llama.cpp_telegram.git
 > ```
 > Bleeding edge is for contributors only. See [Releases](../../releases)
 > for the full stable-tag history.
@@ -291,7 +291,7 @@ See [docs/SETUP.md](docs/SETUP.md) for step-by-step.
 Short version:
 
 ```bash
-git clone --branch v0.44.4-stable https://github.com/vaskes/llama.cpp_telegram.git
+git clone --branch v0.44.5-stable https://github.com/vaskes/llama.cpp_telegram.git
 cd llama.cpp_telegram
 sudo ./scripts/install.sh
 sudo $EDITOR /opt/telegram-bot/.env   # BOT_TOKEN, ALLOWED_USER_IDS
