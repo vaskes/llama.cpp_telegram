@@ -17,6 +17,41 @@ this file is the human-readable summary.
 
 **After `v0.44.4-stable`.** The next cycle starts here.
 
+### The deployment has to say so
+
+The bot believes in four numbers about the side-car it talks to: the file
+policy, the transport ceiling, the command's time budget and the MCP read
+budget. They live in the contract -- and the contract is the bot's own
+BELIEF. The deployment states them in its own files: the knobs in the
+stack's environment file, the defaults in the stack's compose file.
+
+Nothing compared the two. The tripwire in the repository compares the
+contract with the PINNED side-car's source -- that is the CODE, and the
+host runs a DEPLOYMENT. A deployment can set a knob the code does not
+carry: the environment file wins over the compose file's default, and the
+operator's file is what the containers run with. So a belief could be
+right about the code and wrong about the deployment, and the bot would go
+on telling the user a ceiling the deployment had moved.
+
+So the deploy asks the deployment. `scripts/smoke_test.py` reads the
+contract (not a copy of it), reads the stack's environment file and the
+stack's compose file, and compares what each of them says:
+
+    policy: file policy: AGENT_BINARY_LIMIT=50m, from the environment file
+    policy: upload ceiling (agent): AGENT_UPLOAD_MAX_BYTES=64m, from the environment file
+    policy: upload ceiling (proxy): OPENAPI_PROXY_UPLOAD_MAX_BYTES=67108864, from the compose file's default
+    policy: exec ceiling: AGENT_EXEC_TIMEOUT=3600, from the environment file
+    policy: mcp read budget: AGENT_MCP_MAX_READ_BYTES=1m, from the compose file's default
+
+A knob the deployment does not state is a visible SKIP -- never a quiet
+pass: a host with no sandbox stack has nothing to check, and it has to say
+so out loud. The numbers are read from the contract and never copied into
+the script: one number, one place.
+
+`tests/test_smoke_test_script.py` holds the claims, and
+`scripts/mutation_harness_deployment_policy.py` holds the tripwires to
+them: five mutations caught, five survived, none refused, none invalid.
+
 ### The sweep says what it may read
 
 CodeQL alerts #7 and #8, raised against `.github/workflows/harness-sweep.yml`

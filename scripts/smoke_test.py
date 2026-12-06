@@ -47,6 +47,7 @@ rule in the project memory), so it cannot depend on httpx.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -294,6 +295,53 @@ DEFAULT_SANDBOX_ENV_FILE = "/opt/telegrambot/.env.sandbox"
 #: says nothing about it.
 DEFAULT_WORKSPACE_PATH = "/opt/telegrambot/sandbox-workspace"
 
+#: Where the sandbox STACK's own compose file lives on the host. The
+#: stack's knobs are stated there -- as defaults the environment file
+#: may override -- and that file is the only place the deployment says
+#: what its ceilings are.
+DEFAULT_SANDBOX_COMPOSE_FILE = (
+    "/opt/telegrambot/sandbox/docker-compose.production.yml")
+
+#: Where the contract lives, relative to this script. Two layouts: the
+#: repository (scripts/ next to telegram-bot/) and the deployment
+#: (scripts/ next to bot/app/, where the deploy puts the release's
+#: personal_tools).
+CONTRACT_PATHS = (
+    "telegram-bot/personal_tools/sandbox_contract.py",
+    "personal_tools/sandbox_contract.py",
+    "bot/app/personal_tools/sandbox_contract.py",
+)
+
+#: And where it lives on the production host, when this script runs
+#: from somewhere else entirely.
+DEFAULT_CONTRACT_FILE = (
+    "/opt/telegrambot/bot/app/personal_tools/sandbox_contract.py")
+
+#: The knobs the bot's claims about the side-car are derived from.
+#:
+#: The knob is the DEPLOYMENT's; the number is the BOT's belief; the
+#: check is that the two are the same thing. The unit says how the
+#: deployment writes the knob: sizes with a suffix, seconds without one.
+#:
+#: The file policy and the transport ceiling are two different things
+#: (the rule and the pipe), and the pipe is stated on two services --
+#: the agent's own door and the proxy's body guard -- so both are
+#: checked: a proxy narrower than the agent would refuse what the agent
+#: accepted, and the refusal would talk about bytes on the wire
+#: instead of about the file.
+POLICY_KNOBS = (
+    ("file policy", "AGENT_BINARY_LIMIT",
+     "SANDBOX_FILE_POLICY_BYTES", "bytes"),
+    ("upload ceiling (agent)", "AGENT_UPLOAD_MAX_BYTES",
+     "SANDBOX_UPLOAD_MAX_BYTES", "bytes"),
+    ("upload ceiling (proxy)", "OPENAPI_PROXY_UPLOAD_MAX_BYTES",
+     "SANDBOX_UPLOAD_MAX_BYTES", "bytes"),
+    ("exec ceiling", "AGENT_EXEC_TIMEOUT",
+     "EXEC_TIMEOUT_SECONDS", "seconds"),
+    ("mcp read budget", "AGENT_MCP_MAX_READ_BYTES",
+     "MCP_MAX_READ_BYTES", "bytes"),
+)
+
 
 def read_env_file(path: str) -> dict:
     """KEY=VALUE pairs from a .env file, without executing anything."""
@@ -494,6 +542,165 @@ def check_ceiling(report: Report, env_file: str | None = None,
     report.add("ceiling", PASS,
                f"{owner} is enabled and runs before docker.service; "
                f"{workspace} is on {source}")
+
+
+def load_contract(path: str | None = None):
+    """The contract the bot believes in, and the file it came from.
+
+    The numbers the bot acts on live in ONE file -- the contract. A
+    check that copied them into itself would be a second copy, and a
+    second copy is how a number drifts away from the thing it
+    describes. So the check reads the contract itself, from wherever
+    this script runs.
+
+    The contract is standalone: it imports nothing, so it loads from a
+    path without a package around it.
+    """
+    candidates = []
+    if path:
+        candidates.append(path)
+    else:
+        here = os.path.dirname(os.path.abspath(__file__))
+        for relative in CONTRACT_PATHS:
+            candidates.append(os.path.normpath(os.path.join(here, relative)))
+        candidates.append(DEFAULT_CONTRACT_FILE)
+    for candidate in candidates:
+        if not os.path.isfile(candidate):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "sandbox_contract", candidate)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except Exception:
+            continue
+        return module, candidate
+    return None, None
+
+
+def parse_size(text: str) -> int | None:
+    """``"50m"`` -> 52428800; ``"2048k"`` -> 2097152; ``"3600"`` -> 3600.
+
+    The deployment writes its sizes with a suffix and its seconds
+    without one, and a reader that only understood one of the two would
+    come back empty-handed and blame the file.
+    """
+    value = str(text).strip().lower().strip('"').strip("'")
+    if not value:
+        return None
+    factor = 1
+    if value.endswith("k"):
+        factor, value = 1024, value[:-1]
+    elif value.endswith("m"):
+        factor, value = 1024 * 1024, value[:-1]
+    elif value.endswith("g"):
+        factor, value = 1024 * 1024 * 1024, value[:-1]
+    try:
+        return int(value) * factor
+    except ValueError:
+        return None
+
+
+#: ``KEY=${KEY:-value}`` -- the compose file's own way of saying a
+#: knob's default. A value that is itself a substitution is not a
+#: default this check can read, so it is left out.
+COMPOSE_KNOB = re.compile(r"\$\{(?P<key>[A-Z0-9_]+):-(?P<value>[^}]+)\}")
+
+
+def compose_knob_defaults(path: str) -> dict:
+    """The defaults the compose file states, as a mapping."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            body = handle.read()
+    except OSError:
+        return {}
+    found: dict = {}
+    for match in COMPOSE_KNOB.finditer(body):
+        value = match.group("value").strip()
+        if "${" in value:
+            continue
+        found.setdefault(match.group("key"), value)
+    return found
+
+
+def deployment_knob(key: str, env_values: dict,
+                    compose_defaults: dict) -> tuple[str | None, str | None]:
+    """What the deployment says a knob is, and where it said it.
+
+    The environment file wins -- it is the operator's file, and it is
+    what the containers actually run with. The compose file's default
+    is the fallback, because that is where the deployment states a knob
+    it does not override.
+    """
+    value = (env_values.get(key) or "").strip()
+    if value:
+        return value, "the environment file"
+    value = (compose_defaults.get(key) or "").strip()
+    if value:
+        return value, "the compose file's default"
+    return None, None
+
+
+def check_deployment_policy(report: Report, contract=None,
+                            contract_path: str | None = None,
+                            env_file: str | None = None,
+                            compose_file: str | None = None) -> None:
+    """The deployment has to say so.
+
+    The bot believes in four numbers about the side-car it talks to: the
+    file policy, the transport ceiling, the command's time budget and
+    the MCP read budget. They live in the contract -- and the contract
+    is the bot's own BELIEF. The deployment states them in its own
+    files: the knobs in the stack's environment file, and the defaults
+    in the stack's compose file.
+
+    Nothing compared the two. The tripwire in the repository compares
+    the contract with the PINNED side-car's source, which is the code
+    -- and the code is not what runs on the host: the host runs a
+    DEPLOYMENT, and a deployment can set a knob the code does not
+    carry. So a belief can be right about the code and wrong about the
+    deployment, and the bot would keep telling the user a ceiling that
+    the deployment moved.
+
+    So the deploy asks the deployment. A knob the deployment does not
+    state is a visible SKIP, never a quiet pass: a host with no sandbox
+    stack has nothing to check, and it has to say so out loud.
+    """
+    if contract is None:
+        contract, contract_path = load_contract(contract_path)
+    if contract is None:
+        report.add("deployment policy", SKIP,
+                   "the contract was not found (looked in "
+                   + ", ".join(CONTRACT_PATHS)
+                   + ") -- the bot's belief about the deployment cannot "
+                     "be checked here")
+        return
+    env_path = env_file or DEFAULT_SANDBOX_ENV_FILE
+    compose_path = compose_file or DEFAULT_SANDBOX_COMPOSE_FILE
+    env_values = read_env_file(env_path)
+    compose_defaults = compose_knob_defaults(compose_path)
+    for label, knob, name, unit in POLICY_KNOBS:
+        value, where = deployment_knob(knob, env_values, compose_defaults)
+        if value is None:
+            report.add(f"policy: {label}", SKIP,
+                       f"the deployment states no {knob} -- the bot's {name} "
+                       "cannot be checked here")
+            continue
+        actual = parse_size(value)
+        expected = getattr(contract, name, None)
+        if actual is None or expected is None:
+            report.add(f"policy: {label}", SKIP,
+                       f"{knob}={value} could not be read as a number -- "
+                       f"the bot's {name} cannot be checked here")
+            continue
+        if actual != expected:
+            report.add(f"policy: {label}", FAIL,
+                       f"{knob} is {value} ({actual} {unit}) and the bot "
+                       f"believes in {expected} {unit} -- the deployment "
+                       "and the bot disagree")
+            continue
+        report.add(f"policy: {label}", PASS,
+                   f"{knob}={value} ({actual} {unit}), from {where}")
 
 
 def check_roundtrip(report: Report, tester_token: str, chat_id: str,
@@ -716,6 +923,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="the sandbox stack's own environment file, "
                              "where the workspace's path and the unit that "
                              "mounts it are named")
+    parser.add_argument("--sandbox-compose-file",
+                        default=DEFAULT_SANDBOX_COMPOSE_FILE,
+                        help="the sandbox stack's compose file, where the "
+                             "deployment states the knobs the bot believes "
+                             "in")
+    parser.add_argument("--contract", default=None,
+                        help="the contract module -- the bot's own belief "
+                             "about the sandbox; found on its own when not "
+                             "given")
     args = parser.parse_args(argv)
 
     print("=" * 68)
@@ -771,6 +987,9 @@ def main(argv: list[str] | None = None) -> int:
                    "AGENT_STACK_TOKEN)")
 
     check_ceiling(report, args.sandbox_env_file)
+    check_deployment_policy(report, contract_path=args.contract,
+                            env_file=args.sandbox_env_file,
+                            compose_file=args.sandbox_compose_file)
 
     manual_items()
 

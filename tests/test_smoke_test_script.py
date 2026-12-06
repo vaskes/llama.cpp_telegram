@@ -24,6 +24,11 @@ The rules the script itself has to obey, and what each one is worth:
     answer;
   * a database with an empty assistant turn is a FAIL;
   * a log with a fatal line is a FAIL.
+
+And one rule the deploy asks the DEPLOYMENT about: the bot believes in
+numbers about the side-car, the deployment states them in its own files,
+and the two have to be the same thing. A knob the deployment does not
+state is a visible SKIP -- never a quiet pass.
 """
 import importlib.util
 import json
@@ -35,6 +40,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "smoke_test.py"
+CONTRACT = ROOT / "telegram-bot" / "personal_tools" / "sandbox_contract.py"
 
 
 def _load():
@@ -827,3 +833,230 @@ def test_the_ceiling_check_never_prints_a_token(tmp_path, capsys):
     for secret in ("AGENT_STACK_TOKEN", "AGENT_INBOUND_TOKEN"):
         assert secret not in printed
 
+
+# --- the deployment policy ------------------------------------------------
+#
+# The bot believes in four numbers about the side-car; the deployment
+# states them in its own files. Nothing compared the two, so a belief
+# could be right about the pinned code and wrong about the deployment
+# that actually runs -- and the bot would keep telling the user a
+# ceiling the deployment had moved.
+
+
+def _contract():
+    """The bot's own belief, loaded the way the script loads it."""
+    module, _path = smoke.load_contract(str(CONTRACT))
+    assert module is not None, (
+        f"the contract is not at {CONTRACT} -- the check has nothing to "
+        "compare the deployment with")
+    return module
+
+
+def _as_size(value: int) -> str:
+    """Bytes the way the deployment writes them: 50m, 1m, a plain number."""
+    if value % (1024 * 1024) == 0:
+        return f"{value // (1024 * 1024)}m"
+    if value % 1024 == 0:
+        return f"{value // 1024}k"
+    return str(value)
+
+
+def _policy_env_file(tmp_path, **overrides) -> str:
+    """The stack's environment file, with the knobs it sets.
+
+    The token is in it too, because the real one is: a file the check
+    reads is a file that carries secrets, and the check must not print
+    what it finds there.
+    """
+    contract = _contract()
+    body = {
+        "AGENT_STACK_TOKEN": "the-secret-value",
+        "AGENT_BINARY_LIMIT": _as_size(contract.SANDBOX_FILE_POLICY_BYTES),
+        "AGENT_UPLOAD_MAX_BYTES": _as_size(contract.SANDBOX_UPLOAD_MAX_BYTES),
+        "AGENT_EXEC_TIMEOUT": str(contract.EXEC_TIMEOUT_SECONDS),
+        "AGENT_MCP_MAX_READ_BYTES": _as_size(contract.MCP_MAX_READ_BYTES),
+    }
+    body.update(overrides)
+    path = tmp_path / ".env.sandbox"
+    path.write_text("".join(f"{key}={value}\n" for key, value in body.items()),
+                    encoding="utf-8")
+    return str(path)
+
+
+def _policy_compose_file(tmp_path, **overrides) -> str:
+    """The stack's compose file, with the defaults it states."""
+    contract = _contract()
+    body = {
+        "AGENT_BINARY_LIMIT": "2048k",
+        "AGENT_UPLOAD_MAX_BYTES": _as_size(contract.SANDBOX_UPLOAD_MAX_BYTES),
+        "OPENAPI_PROXY_UPLOAD_MAX_BYTES": str(contract.SANDBOX_UPLOAD_MAX_BYTES),
+        "AGENT_EXEC_TIMEOUT": "60",
+        "AGENT_MCP_MAX_READ_BYTES": _as_size(contract.MCP_MAX_READ_BYTES),
+    }
+    body.update(overrides)
+    text = "services:\n  sandbox-agent:\n    environment:\n"
+    for key, value in body.items():
+        text += f"      - {key}=${{{key}:-{value}}}\n"
+    path = tmp_path / "docker-compose.production.yml"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def _policy_rows(report):
+    return [row for row in report.rows if row[0].startswith("policy: ")]
+
+
+def test_the_deployment_policy_passes_when_the_deployment_says_the_same_numbers(
+        tmp_path):
+    """The good case: the deployment and the bot agree."""
+    report = smoke.Report()
+    smoke.check_deployment_policy(report, contract=_contract(),
+                                 env_file=_policy_env_file(tmp_path),
+                                 compose_file=_policy_compose_file(tmp_path))
+    rows = _policy_rows(report)
+    assert rows, "the check said nothing at all"
+    wrong = [(row[0], row[1], row[2]) for row in rows if row[1] != smoke.PASS]
+    assert not wrong, f"the deployment and the bot disagree: {wrong}"
+
+
+def test_a_knob_the_deployment_disagrees_with_fails(tmp_path):
+    """A deployment that moved a knob the bot did not move is a FAIL.
+
+    The bot's file policy is 50 MiB; a deployment that keeps 2 MiB will
+    refuse a file the bot promised to take, with a 413 from a service
+    the user never named.
+    """
+    report = smoke.Report()
+    smoke.check_deployment_policy(report, contract=_contract(),
+                                 env_file=_policy_env_file(
+                                     tmp_path, AGENT_BINARY_LIMIT="2m"),
+                                 compose_file=_policy_compose_file(tmp_path))
+    rows = [row for row in report.rows if row[0] == "policy: file policy"]
+    assert rows and rows[0][1] == smoke.FAIL, (
+        f"the file policy row says {rows[0][1] if rows else 'nothing'}")
+    detail = rows[0][2]
+    assert "AGENT_BINARY_LIMIT" in detail, detail
+    assert str(_contract().SANDBOX_FILE_POLICY_BYTES) in detail, detail
+
+
+def test_a_knob_the_deployment_does_not_state_is_a_visible_skip(tmp_path):
+    """A host with no sandbox stack says so -- it does not pass quietly."""
+    report = smoke.Report()
+    smoke.check_deployment_policy(report, contract=_contract(),
+                                 env_file=str(tmp_path / "nope.env"),
+                                 compose_file=str(tmp_path / "nope.yml"))
+    rows = _policy_rows(report)
+    assert rows, "the check said nothing at all"
+    assert all(row[1] == smoke.SKIP for row in rows), (
+        "a knob the deployment does not state is a visible skip, not a "
+        f"pass: {[(row[0], row[1]) for row in rows]}")
+
+
+def test_the_check_never_passes_without_a_contract(tmp_path):
+    """No contract, no belief to compare with -- and it says so."""
+    report = smoke.Report()
+    smoke.check_deployment_policy(
+        report, contract_path=str(tmp_path / "nope.py"),
+        env_file=_policy_env_file(tmp_path),
+        compose_file=_policy_compose_file(tmp_path))
+    rows = report.rows
+    assert rows, "the check said nothing at all"
+    assert all(row[1] == smoke.SKIP for row in rows), (
+        "without the contract the check cannot pass: "
+        f"{[(row[0], row[1]) for row in rows]}")
+    assert "contract" in rows[0][2], rows[0][2]
+
+
+def test_the_environment_file_wins_over_the_compose_default(tmp_path):
+    """The operator's file is what the containers run with."""
+    report = smoke.Report()
+    smoke.check_deployment_policy(
+        report, contract=_contract(),
+        env_file=_policy_env_file(tmp_path),
+        compose_file=_policy_compose_file(
+            tmp_path, AGENT_UPLOAD_MAX_BYTES="1m"))
+    rows = [row for row in report.rows
+            if row[0] == "policy: upload ceiling (agent)"]
+    assert rows and rows[0][1] == smoke.PASS, (
+        f"the row says {rows[0][1] if rows else 'nothing'}: {rows[0][2]}")
+    assert "the environment file" in rows[0][2], rows[0][2]
+
+
+def test_the_compose_default_is_used_when_the_environment_says_nothing(tmp_path):
+    """A knob the operator does not override is the stack's default."""
+    report = smoke.Report()
+    smoke.check_deployment_policy(
+        report, contract=_contract(),
+        env_file=_policy_env_file(tmp_path),
+        compose_file=_policy_compose_file(tmp_path))
+    rows = [row for row in report.rows
+            if row[0] == "policy: upload ceiling (proxy)"]
+    assert rows and rows[0][1] == smoke.PASS, (
+        f"the row says {rows[0][1] if rows else 'nothing'}: {rows[0][2]}")
+    assert "the compose file's default" in rows[0][2], rows[0][2]
+
+
+def test_the_check_reads_the_numbers_from_the_contract_and_does_not_copy_them():
+    """One number, one place.
+
+    The check compares the deployment with the contract, so the numbers
+    are READ. A copy inside the script would be a second copy -- and a
+    second copy is how a number drifts away from the thing it
+    describes.
+    """
+    import ast
+
+    contract = _contract()
+    numbers = {contract.SANDBOX_FILE_POLICY_BYTES,
+               contract.SANDBOX_UPLOAD_MAX_BYTES,
+               contract.EXEC_TIMEOUT_SECONDS,
+               contract.MCP_MAX_READ_BYTES}
+    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+    literals = {node.value for node in ast.walk(tree)
+                if isinstance(node, ast.Constant)
+                and isinstance(node.value, int)
+                and not isinstance(node.value, bool)}
+    copied = sorted(numbers & literals)
+    assert not copied, (
+        f"the smoke test hardcodes {copied} -- the numbers belong to the "
+        "contract, and the check has to read them from there")
+
+
+def test_the_smoke_test_asks_the_deployment_what_it_says(monkeypatch):
+    """The check has to be wired into the script, not only into a test.
+
+    A check a test can call but the script never calls is a check that
+    does not run at the moment it is needed -- and the moment it is
+    needed is a deploy, on a host whose deployment may have moved a
+    knob the bot never heard of.
+    """
+    asked = {}
+
+    def spy(report, **kwargs):
+        asked.update(kwargs)
+        return None
+
+    monkeypatch.delenv("AGENT_STACK_URL", raising=False)
+    monkeypatch.delenv("AGENT_STACK_TOKEN", raising=False)
+    _api_stub(monkeypatch)
+    monkeypatch.setattr(smoke, "check_deployment_policy", spy)
+    smoke.main(["--token", "t",
+                "--env-file", "/nonexistent/.env",
+                "--compose-file", "/nonexistent/docker-compose.production.yml",
+                "--sandbox-env-file", "/nonexistent/.env.sandbox",
+                "--sandbox-compose-file", "/nonexistent/compose.yml"])
+    assert asked.get("env_file") == "/nonexistent/.env.sandbox", asked
+    assert asked.get("compose_file") == "/nonexistent/compose.yml", asked
+
+
+def test_the_policy_check_never_prints_a_token(tmp_path, capsys):
+    """The token is the deployment's business, and it is never printed."""
+    report = smoke.Report()
+    smoke.check_deployment_policy(report, contract=_contract(),
+                                 env_file=_policy_env_file(tmp_path),
+                                 compose_file=_policy_compose_file(tmp_path))
+    printed = capsys.readouterr().out
+    assert "the-secret-value" not in printed, (
+        "the check printed the token it read from the environment file")
+    for secret in ("AGENT_STACK_TOKEN", "AGENT_INBOUND_TOKEN"):
+        assert secret not in printed
