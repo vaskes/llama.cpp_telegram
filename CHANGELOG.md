@@ -17,6 +17,37 @@ this file is the human-readable summary.
 
 **After `v0.44.5-stable`.** The next cycle starts here.
 
+### The pre-commit gate can say no again
+
+`git commit` ran the hook and the transcript read `No module named
+pytest` three lines above `>>> pre-commit: OK`. The line was
+
+    python3 -m pytest ... 2>&1 | tail -20 || { echo FAILED; exit 1; }
+
+and with `set -e` and no `pipefail` a pipeline reports its LAST command —
+`tail`, which succeeds whether or not pytest existed. Every commit since
+the hook was written passed a gate that could not fail.
+
+`.githooks/pre-commit` now names the interpreter (`PRECOMMIT_PYTHON`, so
+a wave can point it at the venv that holds the dependencies), probes that
+the probe can import pytest, and decides on the suite's own exit status.
+`tests/test_precommit_hook.py` (10 tests) runs the real hook in a real
+temporary repository against a real pytest — no stub interpreter: this
+sandbox mounts /tmp noexec, and a stub would fail for a reason that has
+nothing to do with the gate. The mutations were run before the commit:
+the old hook shape restored gives 7 failures, and the quieter mutation —
+`pipefail` kept but `|| true` instead of `PIPESTATUS` — gives 3.
+A run that collects nothing at all (pytest exit 5) is refused as well;
+green is only green when something was tested.
+
+Under it sat a second hole: `core.hooksPath` was never set by anything in
+the repository. `.githooks/` is not a git directory — git reads
+`.git/hooks/`, and `.git/` is not cloned — so a fresh clone, which is
+every CI runner and every new maintainer, committed with no gate at all,
+while `CHANGELOG.md` and `docs/SETUP.md` described the hook as the thing
+that runs before a commit. `scripts/install_hooks.sh` installs it and
+`--check` says when it is missing.
+
 ### The rotation stops rewriting the operator's history
 
 A stack token was rotated on the production host on 2026-12-06, and the

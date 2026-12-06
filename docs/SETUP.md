@@ -31,6 +31,23 @@ cd llama.cpp_telegram
 Pin a tag: the default branch is bleeding-edge and may carry
 unreleased refactors (see the README).
 
+If you are going to commit here, install the gates. They live in
+`.githooks/`, git does not read that directory unless it is told to, and
+`.git/` is not cloned with the repository -- a fresh clone commits with no
+pre-commit check at all:
+
+```bash
+scripts/install_hooks.sh          # sets core.hooksPath=.githooks
+scripts/install_hooks.sh --check  # says so when it is not set
+```
+
+The hook needs an interpreter that can import pytest. If your system
+python is not it, name the one that is:
+
+```bash
+PRECOMMIT_PYTHON=/path/to/venv/bin/python git commit ...
+```
+
 ## 2. Run install.sh
 
 ```bash
