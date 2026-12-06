@@ -37,6 +37,7 @@ root first, then this file, then the document your question points at.
 
 | Document | What it answers | State |
 |---|---|---|
+| [HANDOVER.md](HANDOVER.md) | What does the next maintainer inherit: the state, what was done, what was not, what is open, and the rules | live — the handover, written 2026-12-06 |
 | [TODO.md](TODO.md) | What is open right now | live — the only active backlog |
 | [ROADMAP.md](ROADMAP.md) | What direction the project takes next | live |
 | [../TECH-DEBT.md](../TECH-DEBT.md) | What was measured and deliberately left alone | live — index |

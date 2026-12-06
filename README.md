@@ -6,14 +6,21 @@
 [![Release](https://img.shields.io/github/v/release/vaskes/llama.cpp_telegram?label=release)](../../releases)
 [![Tests: 3437](https://img.shields.io/badge/tests-3437-brightgreen)](tests/)
 
-> **Current stable: `v0.44.3-stable`** (2026-12-06, commit `0152c34`).
+> ⚠️ **Active development discontinued. Project maintenance passed to Qwen-Flash-Next.**
+>
+> This repository is in maintenance mode: the last release is the one named
+> below, and the project is handed over to the Qwen-Flash-Next agent. What
+> was built, what was not, and what is still open is written down in the
+> handover document, **[docs/HANDOVER.md](docs/HANDOVER.md)**.
+>
+> **Current stable: `v0.44.4-stable`** (2026-12-06).
 > Pin to a tag — see the clone command below.
 >
 > ⚠️ **Do NOT `git clone <url>` without `--branch`.** The default
 > branch is bleeding-edge and may include unreleased refactors
 > that have not been human-tested. Pin to a tag:
 > ```bash
-> git clone --branch v0.44.3-stable https://github.com/vaskes/llama.cpp_telegram.git
+> git clone --branch v0.44.4-stable https://github.com/vaskes/llama.cpp_telegram.git
 > ```
 > Bleeding edge is for contributors only. See [Releases](../../releases)
 > for the full stable-tag history.
@@ -284,7 +291,7 @@ See [docs/SETUP.md](docs/SETUP.md) for step-by-step.
 Short version:
 
 ```bash
-git clone --branch v0.44.3-stable https://github.com/vaskes/llama.cpp_telegram.git
+git clone --branch v0.44.4-stable https://github.com/vaskes/llama.cpp_telegram.git
 cd llama.cpp_telegram
 sudo ./scripts/install.sh
 sudo $EDITOR /opt/telegram-bot/.env   # BOT_TOKEN, ALLOWED_USER_IDS
@@ -313,6 +320,7 @@ script with that tag. See
 - **[docs/ROADMAP.md](docs/ROADMAP.md)** — where the project goes next: the three open operator decisions, the one manual test, and the research spike that is deliberately last
 - **[docs/BASH-SANDBOX.md](docs/BASH-SANDBOX.md)** — the sandboxed shell: setup, threat model, repository dependency, compatibility matrix, operator runbook (v0.11.0+)
 - **[docs/TOOL-ISOLATION.md](docs/TOOL-ISOLATION.md)** — defence in depth: bot-side tool whitelist against llama-server's native `--agent` / MCP-loaded tools; the security boundary that lets `bash_command` stay safe
+- **[docs/HANDOVER.md](docs/HANDOVER.md)** — the handover: what this project is, what state it is in, what was done, what was not, what is still open, and the rules the next maintainer inherits
 - **[docs/README.md](docs/README.md)** — the map of the documentation tree: what is live, what is archived, and what each document answers
 - **[docs/TODO.md](docs/TODO.md)** — the active backlog (the only live task list in the repo)
 - **[TECH-DEBT.md](TECH-DEBT.md)** — what was measured, deliberately left alone, and what would change that answer

@@ -8,14 +8,47 @@ this file is the human-readable summary.
 > ⚠️ **`git clone <url>` without a `--branch` is NOT recommended.**
 > The default branch is bleeding-edge and may include
 > unreleased refactors. Pin to a stable tag:
-> `git clone --branch v0.44.3-stable https://github.com/vaskes/llama.cpp_telegram.git`
+> `git clone --branch v0.44.4-stable https://github.com/vaskes/llama.cpp_telegram.git`
 > or pick from the [Releases page](https://github.com/vaskes/llama.cpp_telegram/releases).
 > Bleeding edge is for contributors only; the general public
 > should always use a stable tag.
 
 ## [Unreleased]
 
+**After `v0.44.4-stable`.** The next cycle starts here.
+
+## [v0.44.4-stable] — 2026-12-06 — The tree says who maintains it now
+
 **After `v0.44.3-stable`.** The next cycle starts here.
+
+### The project is handed over
+
+Active development on this repository is discontinued. Project maintenance
+passes to the Qwen-Flash-Next agent, and the README says so on its first
+screen — the place a visitor reads first, and the place a stale claim
+hurts most.
+
+The handover itself is `docs/HANDOVER.md`: what the project is, what state
+it is in, what was done, what was **not** done, what is still open in the
+backlog, the infrastructure map, the engine it talks to, and the rules the
+next maintainer inherits. It is the long answer to a question the README
+cannot answer in three lines.
+
+### What this release does not do
+
+It changes no behaviour. The image it carries is the code of
+`v0.44.3-stable` with the tree's documents on top; the deploy checks are
+the same checks, and they have to stay green — a release that carries a
+handover is still a release, and the deploy still has to prove the bot
+works.
+
+### The tripwire
+
+`tests/test_handover_document.py` (6 tests): the banner is in the README
+and near the top, the handover is in the documentation map, the release
+the handover names is the release the tree is shipping, no number that
+rots is copied into it, every link in it resolves, and it points at the
+rules and at the backlog.
 
 ## [v0.44.3-stable] — 2026-12-06 — One mount, one owner
 
