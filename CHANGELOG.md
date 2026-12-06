@@ -65,9 +65,22 @@ anything over. The tripwire counts the real call now.
 
 CODEBOOK 3.30 (X-40). The tripwires are
 `tests/test_sandbox_workspace_unit.py` (7) and
-`tests/test_smoke_test_script.py` (54); the mutation harness
+`tests/test_smoke_test_script.py` (55); the mutation harness
 `scripts/mutation_harness_sandbox_ceiling.py` carries all fifteen defects
 (25 mutations, group A and group B).
+
+**On production** (llmhost1, 2026-12-06): the deploy's smoke test now says
+who owns the ceiling —
+
+    ✓ ceiling: owbs-workspace-telegrambot.service is enabled and runs before
+      docker.service; /opt/telegrambot/sandbox-workspace is on /dev/loop23
+
+— and the file door proved itself end to end: the bot built a file of
+exactly 10 000 tokens in the sandbox (41 977 bytes, `tiktoken`,
+`cl100k_base`, sha256 `9413128e…697ef`) and sent it as a file; the log
+says
+
+    [send_files] token_test_10k_final.txt (41977 bytes) went out with the answer
 
 ## [v0.44.2-stable] — 2026-12-06 — The answer that outlives the quote
 
