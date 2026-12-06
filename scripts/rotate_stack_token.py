@@ -132,27 +132,43 @@ def rewrite_file(path: Path, old: str, new: str) -> int:
 
 @dataclass
 class Report:
+    """What the rotation measured. A count that was not taken is None and
+    prints as `not measured` — never 0, because 0 is an answer and reads
+    like one."""
+
     applied: bool
     files_rewritten: int = 0
     occurrences: int = 0
-    live_left_with_old: int = 0
-    archives_still_holding_old: int = 0
-    archives_scanned: int = 0
+    live_holding_value: int | None = None
+    live_left_with_old: int | None = None
+    archives_still_holding_old: int | None = None
+    archives_scanned: int | None = None
     probe_new: int | None = None
     probe_old: int | None = None
     notes: list[str] = field(default_factory=list)
 
+    @staticmethod
+    def _count(label: str, value: int | None) -> str:
+        return f"{label}: {'not measured' if value is None else value}"
+
     def render(self) -> str:
         mode = "applied" if self.applied else "dry run"
+        value = "the dead value" if self.applied else "the live value"
         lines = [
             f"rotation: {mode}",
             f"live files rewritten: {self.files_rewritten} ({self.occurrences} occurrences)",
-            f"live copies of the old value left: {self.live_left_with_old}",
-            (
-                f"backup archives scanned: {self.archives_scanned}; still holding the dead value: "
-                f"{self.archives_still_holding_old} (left alone — a rotated token is dead)"
-            ),
+            self._count("live files carrying the value", self.live_holding_value),
         ]
+        lines.append(self._count("live copies of the value left after the rewrite",
+                                 self.live_left_with_old))
+        if self.archives_scanned is not None:
+            lines.append(
+                f"backup archives scanned: {self.archives_scanned}; "
+                f"still holding {value}: {self.archives_still_holding_old} "
+                + ("(left alone — a rotated token is dead)" if self.applied
+                   else "(a backup is history; only the live files are rewritten)"))
+        else:
+            lines.append("backup archives scanned: not measured")
         if self.probe_new is not None:
             lines.append(f"door with the new token: HTTP {self.probe_new}")
         if self.probe_old is not None:
@@ -181,9 +197,36 @@ def rotate(root: Path, *, apply: bool, mint=secrets.token_hex) -> Report:
         raise RotateRefused("the current value is not a usable secret — it looks like a placeholder")
 
     report = Report(applied=apply)
+    report.files_rewritten = len(with_token) if not apply else 0
+
+    # Reading is not writing: these counts describe the host in either
+    # mode. The first version returned before them, so a dry run printed
+    # "archives scanned: 0; still holding the dead value: 0" on a host with
+    # 95 archives and a live token -- a number that read like a fact and
+    # meant "not asked".
+    report.live_holding_value = sum(1 for path in live_files(root) if carries(path, old))
+    report.archives_scanned = 0
+    report.archives_still_holding_old = 0
+    for archive in archives(root):
+        report.archives_scanned += 1
+        if archive_carries(archive, old):
+            report.archives_still_holding_old += 1
+
     if not apply:
-        report.files_rewritten = len(with_token)
         report.notes.append("dry run: nothing was written")
+        if report.archives_still_holding_old:
+            # Measured on the production host, 2026-12-06: 94 of 95 backup
+            # archives carried the value that opens the door THAT DAY --
+            # because the rotation of that morning rewrote the archives
+            # from the dead value to the live one. History is not the
+            # problem; a copy of the present inside the history is, and it
+            # is the operator's call, because the fix is either his backup
+            # procedure or another rotation.
+            report.notes.append(
+                f"{report.archives_still_holding_old} archives carry the value that is live NOW: "
+                "a leaked backup is an open door. The backups are not rewritten here -- "
+                "either the backup procedure stops archiving the env files, or the operator "
+                "rotates again and keeps the new value out of the archives")
         return report
 
     new = mint(32)
@@ -194,11 +237,6 @@ def rotate(root: Path, *, apply: bool, mint=secrets.token_hex) -> Report:
         report.files_rewritten += 1 if hits else 0
         report.occurrences += hits
     report.live_left_with_old = sum(1 for path in live_files(root) if carries(path, old))
-
-    for archive in archives(root):
-        report.archives_scanned += 1
-        if archive_carries(archive, old):
-            report.archives_still_holding_old += 1
     return report
 
 

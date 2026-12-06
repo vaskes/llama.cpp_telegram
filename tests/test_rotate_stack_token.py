@@ -134,6 +134,69 @@ def test_dry_run_writes_nothing(tmp_path):
     assert {path: path.read_bytes() for path in rst.live_files(root)} == before
 
 
+# --- a dry run is a measurement, not a rehearsal of numbers --------------
+
+
+def test_a_dry_run_counts_the_archives_it_is_about_to_leave_alone(tmp_path):
+    """The first version returned before the scan, so the dry run printed
+    `backup archives scanned: 0; still holding the dead value: 0` on a host
+    with 95 archives. Reading is not writing: the counts describe the tree
+    in both modes, or the report reads like a fact and means "not asked"."""
+    root = _root(tmp_path)
+    (root / "backups" / "pre-v0-2").mkdir()
+    _archive(root / "backups" / "pre-v0-1" / "app-pre-deploy.tar.gz", OLD)
+    _archive(root / "backups" / "pre-v0-2" / "app-pre-deploy.tar.gz", "deadbeef" * 8)
+
+    report = rst.rotate(root, apply=False)
+    assert report.archives_scanned == 2
+    assert report.archives_still_holding_old == 1
+
+
+def test_a_dry_run_reports_the_live_copies_that_are_there(tmp_path):
+    """Both live files carry the value, so the honest number is 2. A zero
+    here means the question was never asked."""
+    root = _root(tmp_path)
+    report = rst.rotate(root, apply=False)
+    assert report.live_holding_value == 2
+    assert report.live_left_with_old is None, "a rewrite that did not run has no after-count"
+
+
+def test_a_dry_run_says_out_loud_when_the_backups_hold_the_live_value(tmp_path):
+    """94 of 95 production archives carried the day's live token on
+    2026-12-06. Not rewriting them is the rule; staying silent about it is
+    not an option -- the sentence has to be in the report, because a report
+    an operator reads at 3 a.m. is the only brief he gets."""
+    root = _root(tmp_path)
+    _archive(root / "backups" / "pre-v0-1" / "app-pre-deploy.tar.gz", OLD)
+    report = rst.rotate(root, apply=False)
+    assert "carry the value that is live NOW" in report.render()
+
+    (clean := root / "backups" / "pre-v0-9").mkdir()
+    _archive(clean / "app.tar.gz", "deadbeef" * 8)
+    (root / "backups" / "pre-v0-1" / "app-pre-deploy.tar.gz").unlink()
+    assert "live NOW" not in rst.rotate(root, apply=False).render()
+
+
+def test_a_dry_run_does_not_call_the_live_value_dead(tmp_path):
+    root = _root(tmp_path)
+    dry = rst.rotate(root, apply=False).render()
+    assert "still holding the live value" in dry
+    assert "dead" not in dry
+    assert "not measured" in dry, "the after-count must say it was not asked, not 0"
+    applied = rst.rotate(root, apply=True).render()
+    assert "still holding the dead value" in applied
+
+
+def test_scanning_the_archives_leaves_them_byte_identical(tmp_path):
+    """The count is read out of the archive, so the dry run must not
+    disturb the file it is describing -- not a write, not a mode."""
+    root = _root(tmp_path)
+    archive = _archive(root / "backups" / "pre-v0-1" / "app-pre-deploy.tar.gz", OLD)
+    before = (archive.read_bytes(), archive.stat().st_mode)
+    rst.rotate(root, apply=False)
+    assert (archive.read_bytes(), archive.stat().st_mode) == before
+
+
 def test_a_backups_pattern_still_yields_no_live_backup_file(tmp_path, monkeypatch):
     """The defect this script replaced: a backups pattern in the live list.
 

@@ -43,6 +43,32 @@ failure this file exists to prevent. The control test now carries the two
 sentences as the tree held them, wrapped in the same places, and the check
 was run against the ledger as it was before this fix: 1 failed.
 
+### A dry run may not print a zero it never measured
+
+The first production dry run of `scripts/rotate_stack_token.py` (host
+`llmhost1`, 2026-12-06) printed:
+
+    backup archives scanned: 0; still holding the dead value: 0
+
+on a host with 95 archives. The dry run returned before the scan, so the
+line was the shape of the code, not a measurement of the tree — and it
+read exactly like an answer. It also called the value **dead** in a run
+that had not rotated anything.
+
+The report now measures in both modes (reading is not writing) and a count
+that was not taken prints `not measured`. Re-run on the same host after the
+fix: 17 live files carry the value, 95 archives scanned, **94 still hold
+the value that opens the door today** — because the rotation that morning
+rewrote the archives from the dead value to the live one. Not rewriting the
+operator's history stays the rule; staying silent about a live secret in
+that history is not, so the dry run says it out loud and names the two ways
+out (the backup procedure stops archiving env files, or the operator
+rotates again and keeps the new value out of the archives). It is his call,
+not a silent fix.
+
+5 more tests (28 in the file, 38 collected). The mutations: restoring the
+early return gives 3 failures; the counts, the wording and the byte-for-byte
+silence of the archives each have their own case.
 ### The pre-commit gate can say no again
 
 `git commit` ran the hook and the transcript read `No module named
