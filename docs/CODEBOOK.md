@@ -3084,7 +3084,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_smoke_test_script.py` | 55 | The deploy asks the shell itself, and the token it asks with is never printed |
 | `test_reply_after_the_answered_message_is_gone.py` | 5 | The answer outlives the quote it cannot keep |
 
-200 test files in total; the table above is the ones that guard a rule in
+201 test files in total; the table above is the ones that guard a rule in
 this document, not all of them.
 
 **One known deliberate bypass:** the ruff CI job is advisory and does not gate
