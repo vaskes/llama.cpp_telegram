@@ -619,6 +619,73 @@ the CODEBOOK. The landmarks a new maintainer has to know about:
   turn, a context firewall for long jobs, and — deliberately last —
   subagents and reasoning at every step.
 
+### 4.4 The production state after `v0.44.5-stable` (2026-12-06)
+
+**The deploy.** The tag went out with the host's own script. The CDN
+timed out three times on the way and answered on the fourth, and both
+archives matched the release's digests (`bot-image.tar.gz`
+`35cc6508184b…`, `deploy-side.tar.gz` `6a9d8065d904…`). The running
+container carries the release's own image — `sha256:6771cee6c4d18d7731b92ffaaf99b37129607602525e02a571d7e201bf11e114`,
+the same id `/opt/telegrambot/DEPLOYED` holds — `/healthz` answers 200
+and the restart count is **0**. The backup the deploy took first is in
+`/opt/telegrambot/backups/pre-v0.44.5-stable-20261206-055306/`: the app
+tarball (996 068 bytes), the container's own description (11 193), the
+conversation snapshot (5 570 560 bytes, 1264 messages, the newest id
+11831, `integrity ok`), the `personal_tools` as they were before the
+refresh, and the two smoke logs. The baseline before the deploy was
+green. The smoke test after it is **14 checks, 0 red** — and five of them
+are new: the file policy (50 MiB), the upload ceilings of the agent and of
+the proxy (64 MiB each), the exec ceiling (3600 s) and the MCP read
+budget (1 MiB). Each one is read from the deployment's own files and
+compared with the contract in the repository, so a deployment that
+quietly lowered a limit now fails the deploy instead of quietly losing the
+answer.
+
+**The stack token was rotated, and the old one is gone.** The new token
+was minted on the host, both live files were rewritten
+(`/opt/telegrambot/.env.sandbox` and `/opt/telegrambot/bot/app/.env`),
+and the old value was scrubbed out of **18 plain files** (18 occurrences)
+and **93 archives** (316 members). Nothing carries it any more: 0 hits,
+and the two live files carry the same new value. The door was asked
+rather than assumed — the new token answers 200 with `smoke-ok` and exit
+0, the old one is refused with 401 `invalid token`, and the MCP door's
+`tools/list` answers with the new one. The procedure itself is not in
+the tree yet (it lives at `/root/rotate_token.py` on the host); whether
+it becomes a repository script is the operator's call.
+
+**A file crossed the door with the rotated token, and the live check
+proves it.** Inside the RUNNING container the bot's own courier
+(`personal_tools.file_upload.upload_to_sandbox`) put a 5 248-byte file
+into the sandbox; the digest the courier reported
+(`cf6127abc2daed719a2c825ece98a6b6d1bc8377a28bf8abee5667e5b2551d2f`)
+matches the payload's, and the file is on the workspace device the host
+owns (`/opt/telegrambot/sandbox-workspace/live_proof_v0445.txt`,
+`/dev/loop23`, 3.9 G with 1.1 M used) and inside the agent container at
+`/workspace/` with the same size and the same digest. The token that
+carried it is the new one: the bot read it out of its own environment.
+
+**The side-car's image cannot be rebuilt on this host, and that is a fact
+of the network.** The side-car's build downloads Chromium from
+`cdn.playwright.dev`, and that host times out from here — the build log
+carries 452 lines of the download and never gets past it. The stack
+therefore runs the images that were built before
+(`telegrambot-sandbox-sandbox-agent:latest`,
+`telegrambot-sandbox-openapi-proxy:latest`), and the code in them is the
+pinned v2.33.0 (`b9588df2`), so the pin holds. What does not hold is the
+ability to move the side-car forward: a new side-car version cannot be
+built here until that CDN answers. Recreating the stack works — it needs
+three variables exported (`AGENT_WORKSPACE_PATH`, `AGENT_WORKSPACE_SIZE`,
+`AGENT_ENV_FILE`; without them the script exits 5) and `--no-build`,
+because the build is the part that fails.
+
+**The double delivery was measured, and there was none.** The whole
+production log (12 481 224 bytes, 151 252 lines, 1273 turns) went
+through the checker that counts the copies: **0 double deliveries**. The
+bot's own ledger says 52 messages in the group (the last one 5345) and 11
+in the private chat (the last one 644), and the history still carries the
+last file (`token_test_10k_v0444.txt`). What a person still has to look
+at is in the chat: group `-1004461679108`, topic 25, two questions.
+
 ---
 
 ## 5. What was NOT done

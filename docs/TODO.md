@@ -459,9 +459,35 @@ blocker. See the closed list.)
 
 ### T68b — `BOT_ENGINE_RESET_CMD` is unreachable in every mode
 
-**Status:** deferred by the operator 2026-10-22, as part of a related
-group rather than as a standalone defect.
+**Status:** **parked**, confirmed 2026-12-06 (the operator asked: "T68b —
+go-ahead?"). Deferred by the operator 2026-10-22 as part of a related
+group rather than as a standalone defect; the go-ahead is NOT given, and
+the reason is now written down.
 **Where:** `docs/adr/ADR-0003-context-reanchoring.md`.
+
+**Why it stays parked.** ADR-0003 was written for llama.cpp: the reset was
+meant to drop the KV cache of a prefix that had fallen out of the window.
+The engine production runs now is NOT llama.cpp -- it is Basalt
+(`basalt-heretic.service`, Qwen3.8-Flash-Next UD-Q4_K_XL, 512k context),
+and the cache it keeps is worth keeping: a repeat turn was measured at
+**69 s cold and 5 s warm** (40 901 of 41 034 tokens served from the
+prefix). Dropping that cache every day would buy nothing and cost the
+warm path. The `llama-qwen5090-256k.service` and `-512k.service` units
+are disabled, so the llama-specific concern is not live.
+
+**What unblocks it -- two things, either is enough.** (1) The engine
+changes back to llama.cpp, and the cache it holds becomes the cost ADR-0003
+describes. (2) The operator asks for a daily restart anyway, for a reason
+of his own -- then option (b) below (a systemd timer on the host) is the
+smaller change, and the bot's own knob is not needed at all.
+
+**And the go-ahead on the EXEC ceiling, which was the other half of the
+question: an hour is confirmed.** `EXEC_TIMEOUT_SECONDS` is 3600, the
+deployment's `AGENT_EXEC_TIMEOUT` is 3600, and a 90-second command was
+measured arriving whole. The deploy now PROVES the two agree: the smoke
+test reads the deployment's own knob and compares it with the contract
+(`policy: exec ceiling`), so a deployment that quietly lowered the limit
+would fail the deploy instead of quietly losing the answer.
 
 Two mutually exclusive gates. `start_reanchor_scheduler()` returns
 immediately when `SOFT_REANCHOR_ENABLED` is set — that is, whenever the
