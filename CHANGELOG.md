@@ -25,8 +25,9 @@ this file is the human-readable summary.
 
 **The zone.** The operator asked whether this repository has a "do not touch"
 zone. It had one -- in the rules everybody followed and nobody had written
-down -- and it is now written down: `docs/HANDOVER.md` § 3.9 names the nine
-things that are not yours to change, and the rule behind each one: the
+down -- and it is now written down: `docs/HANDOVER.md` § 3.9 The zone that is not
+to be touched names the nine things that are not yours to change, and the rule
+behind each one: the
 secrets and the files that carry them, the operator's open decisions, the
 refusal list and the shell's policy, the release contract, the tripwires and
 their verdicts, the operator's other stand on the host, the production
