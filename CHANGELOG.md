@@ -17,6 +17,24 @@ this file is the human-readable summary.
 
 **After `v0.44.4-stable`.** The next cycle starts here.
 
+### The sweep says what it may read
+
+CodeQL alerts #7 and #8, raised against `.github/workflows/harness-sweep.yml`
+(`actions/missing-workflow-permissions`, one alert per job): the workflow
+carried no `permissions` at all, so every token in the run fell back to the
+repository's default scope -- and for a repository with forks enabled that
+default can be **write**. The sweep only reads the tree, builds a throwaway
+image and runs a harness against it; it never pushes.
+
+One workflow-level block fixes both alerts and covers both jobs:
+
+    permissions:
+      contents: read
+
+`tests/test_workflow_permissions.py` holds the line from then on: every
+workflow states its scope -- at the top level, or on every one of its jobs --
+and the sweep may only read.
+
 ## [v0.44.4-stable] — 2026-12-06 — The tree says who maintains it now
 
 **After `v0.44.3-stable`.** The next cycle starts here.

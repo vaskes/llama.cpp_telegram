@@ -28,6 +28,22 @@ on:
     - cron: "17 4 * * 1"
   workflow_dispatch:
 
+# The sweep reads the tree and runs harnesses against it. It writes
+# nothing: no artefact, no release, no comment, no issue. So it is
+# given the narrowest scope that can still do its job -- and it says
+# so at the TOP level, where both jobs inherit it.
+#
+# This is CodeQL alerts #7 and #8 (`actions/missing-workflow-permissions`),
+# one per job: the workflow had no `permissions` at all, so every token
+# in the run carried the repository's default scope, which for a fork-
+# enabled repository can be write. A harness that only reads the tree
+# should never hold a token that can write to it.
+#
+# One block covers both jobs, which is why this is one commit and not
+# two: the alerts name the same defect in the same file.
+permissions:
+  contents: read
+
 jobs:
   list:
     name: the harnesses to sweep
