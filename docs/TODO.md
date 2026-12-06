@@ -679,9 +679,41 @@ mutates the production host over ssh on purpose.
 
 ### Tempera (MemRL) as a memory server for the bot — the operator asked for it to be on the backlog (2026-10-29)
 
-**Status:** open. The operator's words: "https://github.com/anvanster/tempera
-внедрение в todo внеси". Nothing is built; what follows is what was
-measured, so the next reader does not spend an evening rediscovering it.
+**Status:** **parked**, decided 2026-12-06. The operator asked whether
+Tempera is parked or in work; the answer is parked, and this entry says
+what it waits for. The operator's words, from 2026-10-29:
+"https://github.com/anvanster/tempera внедрение в todo внеси". Nothing is
+built; what follows is what was measured, so the next reader does not spend
+an evening rediscovering it.
+
+**Why parked, and why it is not a rejection.** The constraint below has not
+moved since it was measured, and it is not the kind of obstacle that more
+effort removes: `tempera-mcp` speaks stdio, the bot speaks HTTP. Everything
+else -- the gate, the meaning of a "task" for a chat turn, the store it
+writes beside the record -- only becomes a question AFTER the transport is
+answered, and answering the transport means writing a bridge, which is a
+project of its own. Parking it keeps the backlog honest: the item is on
+the list, it is not being done, and nobody has to guess which of the two
+it is.
+
+**What unblocks it -- the three decisions, unchanged since 2026-10-29.**
+
+1. **the transport** -- a stdio→HTTP bridge as a container beside the
+   side-car, or a stdio transport inside the bot's MCP module. The bridge
+   shape already exists in this operator's stack (the `llama.cpp_search`
+   stdIO shim), so the second is the smaller one and the first is the
+   better one: the bridge dies with the side-car and the bot's MCP module
+   stays a client of URLs;
+2. **the gate** -- the tools that *write* are a new door on the machine, so
+   they get the same treatment as the side-car's: a gate (the production
+   gate is `dev-chat`, not `always`) and an include/exclude list that names
+   them;
+3. **what a task is** for a chat turn -- the capture flow wants a session
+   with a file set and an outcome, and a chat turn has neither by default.
+
+**And one thing that has to come first of all:** the operator has to ask
+for it again. A parked item is not a running one, and the difference is
+the operator's to close.
 
 **What it is.** `anvanster/tempera` — "MemRL: MCP Server for Self-Evolving
 Agents via Reinforcement Learning on Episodic Memory". Rust, Apache-2.0,

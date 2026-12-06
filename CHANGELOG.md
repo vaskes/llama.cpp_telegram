@@ -17,6 +17,30 @@ this file is the human-readable summary.
 
 **After `v0.44.4-stable`.** The next cycle starts here.
 
+### The zone that is not to be touched, and the two decisions that were parked
+
+**The zone.** The operator asked whether this repository has a "do not touch"
+zone. It had one -- in the rules everybody followed and nobody had written
+down -- and it is now written down: `docs/HANDOVER.md` § 3.9 names the nine
+things that are not yours to change, and the rule behind each one: the
+secrets and the files that carry them, the operator's open decisions, the
+refusal list and the shell's policy, the release contract, the tripwires and
+their verdicts, the operator's other stand on the host, the production
+database, the workflows and the CI, and the deployment's own files.
+
+**Tempera is parked.** The operator asked whether it is parked or in work: it
+is parked, with the reason (the transport is a project of its own, and the
+other two questions only become questions after it) and the three decisions
+that unblock it. `docs/TODO.md` says so.
+
+**The transcript budget is stated by the deployment.** The question was
+whether `LLAMABOT_MAX_TRANSCRIPT_CHARS` stays at the repository's 4000 or
+becomes an explicit 0. It stays 4000 -- 0 means the chat gets no transcript
+at all, which changes what the user sees, and nobody asked for that -- and
+the production environment file now STATES it, so the deployment says so
+instead of inheriting a default that a later change of the repository could
+move under it.
+
 ### The machine counts the copies, and a person looks at the chat
 
 The operator's question (2026-12-06): the bot delivers a file twice, the

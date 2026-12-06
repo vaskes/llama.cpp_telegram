@@ -407,6 +407,66 @@ The production host keeps **no git of its own**. Nothing fetches itself,
 and there is nothing to remember about it.
 
 Never build the image on the host. Never open the host to a CI runner.
+
+### 3.9 The zone that is not to be touched
+
+Some of this tree is not yours to change, and the reason is never "because
+the last agent touched it last" -- it is a rule that outlives every wave.
+Here is the whole list, with the rule behind each item, so that a
+well-meaning change does not quietly become a regression.
+
+**The secrets, and the files that carry them.** The tokens (`BOT_TOKEN`,
+`WEBHOOK_SECRET_TOKEN`, `AGENT_STACK_TOKEN`, `API_KEY`) are read from the
+environment and never printed: not in a log, not in a test failure, not in
+a report, not in a document. A check that reads a file with a secret in it
+says what it found and not what it read. And a rotation is a procedure, not
+an edit to a value -- because the same value sits in a dozen backups, and
+rotating the two live files while the backups keep the old one leaves the
+old token perfectly valid on the disk.
+
+**The operator's open decisions.** The backlog's open questions stay open
+until the operator answers them. An agent may prepare the measurement that
+makes the answer easy, and it may say which option it would pick and why --
+but the answer is the operator's, and a decision written down as if it had
+been taken is worse than no decision at all.
+
+**The refusal list and the policy of the shell.** `bash_policy.py` is what
+the code enforces; the sentence the model reads is a mirror of it. Neither
+is rewritten to be kinder: the sentence exists to be believed, and a
+policy that lives only in the prompt stops being one the moment the model
+tries it.
+
+**The release contract.** The tag names the commit that carries its
+CHANGELOG section, and the section names the release. A history is not
+rewritten after the tag is pushed -- before the push anything is allowed,
+after it the way back is a new release.
+
+**The tripwires and their verdicts.** A tripwire is silenced with a `return`
+at the top of its body, never by renaming the function or dropping the
+assertion. A mutation harness's verdict is not edited: if the harness says
+SURVIVED, the defect is still there, and the tripwire that should have
+caught it is the thing to fix.
+
+**The operator's other stand on the host.** `/opt/OpenWebUI-bash-sandbox`
+is a different deployment with its own units, its own workspace and its own
+token. It is not ours to recreate, retag or repair -- it is the operator's
+other agent, running next to ours on the same box.
+
+**The production database.** `conversations.db` is the operator's record.
+Every proof opens it `mode=ro`, and a check that writes to it is a defect,
+not a proof.
+
+**The workflows and the CI.** The CI holds no secret and cannot reach the
+host. A workflow change is pushed like any other change, through the token
+the operator gave -- and it never grows a secret, because the moment it
+does, the CI becomes a door to the production host.
+
+**The deployment's own files.** `/opt/telegrambot/.env.sandbox` and
+`/opt/telegrambot/bot/app/.env` belong to the deployment, not to the
+repository. The repository says what the deployment should look like; the
+deployment's files are the operator's, and a knob that is set there is a
+fact the deploy has to read rather than a value to correct.
+
 ## 4. What was done
 
 ### 4.1 The last three waves, in order (2026-12-04 to 2026-12-06)
