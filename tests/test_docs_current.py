@@ -332,3 +332,44 @@ def test_the_check_can_see_a_stale_number():
     quoted = {"llm_sse.py": 99999}
     actual = len((BOT / "llm_sse.py").read_text(encoding="utf-8").splitlines())
     assert quoted["llm_sse.py"] != actual
+
+# --- a status line is a measurement, and a measurement goes stale -------
+
+STALE_RUNNING_CLAIM = re.compile(r"production bot still runs\s+`?(v\d+(?:\.\d+)*-stable)`?")
+STALE_HEAD_ROW = re.compile(r"^\|\s*HEAD\s*\|[^|]*?\bthe tree at\s+`?v\d", re.MULTILINE)
+
+
+def test_the_task_ledger_does_not_present_an_old_release_as_the_running_one():
+    """`docs/TODO.md` is where a task says what still blocks it, so a
+    version in it reads as a measurement of the present.
+
+    `v0.29.0-stable` stood in the state table for fifteen releases, and
+    the console-noise entry said the production bot "still runs
+    `v0.16.0-stable`" long after `v0.17.0-stable` had shipped the fix --
+    both wrapped onto a second line, which is why the pattern below uses
+    `\\s+` and not a space: the claim survives a text wrap, so the check
+    has to survive one too.
+
+    A historical mention is legal. What is not legal is a status line that
+    quotes a release as the present; write the pointer instead ("the
+    current stable tag, see README") or name the commit and the first tag
+    that carried it, which is a fact that does not rot.
+    """
+    text = (DOCS / "TODO.md").read_text(encoding="utf-8")
+    running = STALE_RUNNING_CLAIM.findall(text)
+    head = STALE_HEAD_ROW.findall(text)
+    assert not running and not head, (
+        f"docs/TODO.md presents a release as the present: running={running} head={head}. "
+        "Either re-measure it and name the commit and the first tag that carried it, "
+        "or point at the source of truth instead of copying it.")
+
+
+def test_the_check_can_see_a_stale_running_claim():
+    """Control, in the house style: a tripwire that cannot fail is the
+    exact defect it exists to prevent. These are the two sentences from
+    the tree of 2026-12-06, line-wrapped exactly as the file held them."""
+    assert STALE_RUNNING_CLAIM.search(
+        "**Unblocked by:** a release and a deploy. The production bot still runs\n"
+        "`v0.16.0-stable`.")
+    assert STALE_HEAD_ROW.search(
+        "| HEAD | the tree at `v0.29.0-stable` (trailer cleanup, codebook) |")

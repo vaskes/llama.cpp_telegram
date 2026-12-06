@@ -811,18 +811,28 @@ set and an outcome.
 It is not a replacement for the record: SQLite is the source of truth, and
 Tempera would sit beside it as a second, learned memory.
 
-### 5.6 Known stale lines in the tree
+### 5.6 The lines that were stale, and why they went stale
 
 Two claims in [TODO.md](TODO.md) were written against an older tree and
-have not been corrected. They are named here so the next maintainer does
-not take them for facts:
+sat there unread for fifteen releases: the "State of the tree" HEAD row
+named `v0.29.0-stable`, and the console-noise entry said the production
+bot "still runs `v0.16.0-stable`" and waited for a release and a deploy.
+Both were corrected on 2026-12-06 — the HEAD row names the current tag
+through the README instead of quoting one, and the console-noise entry
+names the commit (`6e3e6e7`) and the first tag that carried it
+(`v0.17.0-stable`), which is the form of the claim that does not rot: a
+commit in history is a fact, a version in a status line is a copy of a
+measurement.
 
-- The "State of the tree" table's HEAD row names `v0.29.0-stable`. The tree
-  is at `v0.44.x`.
-- The console-noise entry says "the production bot still runs
-  `v0.16.0-stable`" and that the fix "waits for a release and a deploy".
-  Both are stale: the fix has been in production for many releases. What
-  remains open there is the operator's choice of the setting's value (5.1).
+`tests/test_docs_current.py` now holds a tripwire for the shape of the
+mistake, not for these two sentences: nothing in `docs/TODO.md` may say
+the production bot "still runs" a tag, and the "State of the tree" HEAD
+row may not claim the tree IS at a tag. Mentioning an old tag as history
+is allowed and is what the corrected row does; presenting one as the
+present is not. The first attempt at that tripwire passed against the broken tree —
+the pattern was written for one line and the claim was split across two
+by a wrap, so it found nothing and reported green. The control test is
+what makes it real.
 
 The house rule that covers this is at the bottom of [TODO.md](TODO.md): a
 task lives there or nowhere, and every open item says what unblocks it.

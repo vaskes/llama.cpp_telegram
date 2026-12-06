@@ -17,6 +17,32 @@ this file is the human-readable summary.
 
 **After `v0.44.5-stable`.** The next cycle starts here.
 
+### The ledger stopped quoting the present from memory
+
+`docs/TODO.md` carried two claims about the running release that had been
+false for fifteen releases: the "State of the tree" HEAD row named
+`v0.29.0-stable`, and the console-noise entry said the production bot
+"still runs `v0.16.0-stable`" and was waiting for a release and a deploy.
+The fix it waits for shipped in `6e3e6e7`, first carried by
+`v0.17.0-stable` (measured 2026-12-06 with `git tag --contains`), and the
+running `v0.44.5-stable` contains it. `docs/HANDOVER.md` 5.6 names what was
+corrected and why the form of the claim matters: a commit in history is a
+fact, a version in a status line is a copy of a measurement.
+
+The corrected HEAD row quotes no tag — it points at the README, which the
+release commit has to update anyway. The corrected entry names the commit
+and the first tag that carried it, which is the form that does not rot.
+
+`tests/test_docs_current.py` (2 more tests, 12 in the file) holds the
+shape of the mistake rather than these two sentences: nothing in
+`docs/TODO.md` may say the bot "still runs" a tag, and the state table's
+HEAD row may not claim the tree IS at one. The first pattern was written
+for one line and the claim was split across two by a wrap — it found
+nothing and reported green against the broken tree, which is the exact
+failure this file exists to prevent. The control test now carries the two
+sentences as the tree held them, wrapped in the same places, and the check
+was run against the ledger as it was before this fix: 1 failed.
+
 ### The pre-commit gate can say no again
 
 `git commit` ran the hook and the transcript read `No module named
