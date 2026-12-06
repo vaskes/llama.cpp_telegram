@@ -50,6 +50,22 @@ the handover names is the release the tree is shipping, no number that
 rots is copied into it, every link in it resolves, and it points at the
 rules and at the backlog.
 
+**On production** (llmhost1, 2026-12-06): the release is deployed and the
+deploy's own smoke test is green — eleven checks, including the ceiling's
+owner and the device the workspace sits on:
+
+    ✓ ceiling: owbs-workspace-telegrambot.service is enabled and runs before
+      docker.service; /opt/telegrambot/sandbox-workspace is on /dev/loop23
+
+— and the file door proved itself end to end: the bot built a file of
+exactly 10 000 tokens in the sandbox (39 481 bytes, `tiktoken`,
+`cl100k_base`, sha256 `958460d5…d2a3`) and sent it as a file; the log says
+
+    [send_files] token_test_10k_v0444.txt (39481 bytes) went out with the answer
+
+and the answer named the file, the size and the token count, and reported
+the workspace's own device: `/dev/loop23 3.9G 32M 3.7G 1%`.
+
 ## [v0.44.3-stable] — 2026-12-06 — One mount, one owner
 
 **After `v0.44.2-stable`.** The next cycle starts here.

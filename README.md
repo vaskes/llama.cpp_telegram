@@ -13,7 +13,7 @@
 > was built, what was not, and what is still open is written down in the
 > handover document, **[docs/HANDOVER.md](docs/HANDOVER.md)**.
 >
-> **Current stable: `v0.44.4-stable`** (2026-12-06).
+> **Current stable: `v0.44.4-stable`** (2026-12-06, commit `c0877e8`).
 > Pin to a tag — see the clone command below.
 >
 > ⚠️ **Do NOT `git clone <url>` without `--branch`.** The default
