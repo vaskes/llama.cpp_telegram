@@ -194,7 +194,7 @@ MUTATIONS = [
          "SOURCE=\\$\\(findmnt -n -o SOURCE --mountpoint \"\\$WORKSPACE_PATH\" "
          "2>/dev/null \\| head -1\\)\n"
          "\\[ -n \"\\$SOURCE\" \\] \\|\\| fail "
-         "\"\$WORKSPACE_PATH is not a mount point -- the ceiling is a "
+         "\"\\$WORKSPACE_PATH is not a mount point -- the ceiling is a "
          "promise, not a fact\"\n",
          "", 1),
     ]),
@@ -211,7 +211,7 @@ MUTATIONS = [
     ("the tripwire is gone, and a shell that is not answering passes",
      "SURVIVED", [
         (TEST_SMOKE,
-         "(?m)^def test_a_dead_sandbox_fails\\(monkeypatch\):\n",
+         "(?m)^def test_a_dead_sandbox_fails\\(monkeypatch\\):\n",
          "def test_a_dead_sandbox_fails(monkeypatch):\n    return\n", 1),
         (SMOKE,
          "    except Exception as exc:  # network, DNS, TLS -- all the same here\n"
@@ -295,9 +295,9 @@ MUTATIONS = [
          "def test_the_repository_ships_no_second_owner_of_the_mount():\n"
          "    return\n", 1),
         (INSTALLER,
-         'echo "\[workspace\] handing the ceiling to the stack\'s own installer"\n',
+         'echo "\\[workspace\\] handing the ceiling to the stack\'s own installer"\n',
          'echo "[workspace] handing the ceiling to the stack\'s own installer"\n'
-         'cp "\$HERE/legacy.service" /etc/systemd/system/legacy.service\n', 1),
+         'cp "\\$HERE/legacy.service" /etc/systemd/system/legacy.service\n', 1),
     ]),
     ("the tripwire is gone, and the installer does not check that the ceiling "
      "is a fact", "SURVIVED", [
@@ -309,7 +309,7 @@ MUTATIONS = [
          "SOURCE=\\$\\(findmnt -n -o SOURCE --mountpoint \"\\$WORKSPACE_PATH\" "
          "2>/dev/null \\| head -1\\)\n"
          "\\[ -n \"\\$SOURCE\" \\] \\|\\| fail "
-         "\"\$WORKSPACE_PATH is not a mount point -- the ceiling is a "
+         "\"\\$WORKSPACE_PATH is not a mount point -- the ceiling is a "
          "promise, not a fact\"\n",
          "", 1),
     ]),

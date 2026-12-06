@@ -2722,7 +2722,7 @@ unit of its own; a second owner of the mount is retired; the ceiling is
 checked to be a fact (the path is a mount point); the owner is checked to
 be enabled; and no token is ever printed.
 
-And by `tests/test_smoke_test_script.py` (54, twenty of them new): the
+And by `tests/test_smoke_test_script.py` (55, twenty of them new): the
 shell's answer passes the check; a side-car that does not answer fails it;
 a command that failed fails it; a command that ran and printed nothing
 fails it; **the token is never printed** — not in the output and not in the
@@ -3080,8 +3080,8 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_t69_personality.py` | 31 | The persona is the operator's file: no character by default, a role without a biography, and nothing invented |
 | `test_prompts.py` | 19 | The prompt's text is pinned, and the policy sections survive any rewording |
 | `test_tool_pulse.py` | 9 | The bubble says what is running and for how long -- and stops saying it the moment the work is done |
-| `test_sandbox_workspace_unit.py` | 10 | The ceiling the shell was promised has an owner, and the owner runs before the daemon brings the containers up |
-| `test_smoke_test_script.py` | 47 | The deploy asks the shell itself, and the token it asks with is never printed |
+| `test_sandbox_workspace_unit.py` | 7 | The ceiling the shell was promised has an owner, and the owner runs before the daemon brings the containers up |
+| `test_smoke_test_script.py` | 55 | The deploy asks the shell itself, and the token it asks with is never printed |
 | `test_reply_after_the_answered_message_is_gone.py` | 5 | The answer outlives the quote it cannot keep |
 
 200 test files in total; the table above is the ones that guard a rule in
@@ -3389,7 +3389,7 @@ handover stayed green against an installer that had stopped handing anything
 over — the defect SURVIVED, and the tripwire counts the real call now.
 
 Checked by `tests/test_sandbox_workspace_unit.py` (7) and
-`tests/test_smoke_test_script.py` (54, seven of them new). The mutation
+`tests/test_smoke_test_script.py` (55, seven of them new). The mutation
 harness `scripts/mutation_harness_sandbox_ceiling.py` (25 mutations) carries
 all fifteen defects — group A (the behaviour) and group B (the tripwire gone
 together with it).
