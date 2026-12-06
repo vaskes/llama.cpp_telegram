@@ -670,6 +670,27 @@ def test_the_smoke_test_asks_the_sandbox_when_it_is_configured(monkeypatch):
     assert asked["token"] == "tok"
 
 
+def test_the_smoke_test_asks_who_owns_the_ceiling(monkeypatch):
+    """The check has to be wired into the script, not only into a test.
+
+    A check that a test can call but the script never calls is a check
+    that does not run at the moment it is needed -- and the moment it
+    is needed is a deploy, on a host whose ceiling may have lost its
+    owner at the last reboot.
+    """
+    monkeypatch.delenv("AGENT_STACK_URL", raising=False)
+    monkeypatch.delenv("AGENT_STACK_TOKEN", raising=False)
+    _api_stub(monkeypatch)
+    made = _reports(monkeypatch)
+    smoke.main(["--token", "t", "--env-file", "/nonexistent/.env",
+                "--compose-file",
+                "/nonexistent/docker-compose.production.yml",
+                "--sandbox-env-file", "/nonexistent/.env.sandbox"])
+    rows = [row for report in made for row in report.rows
+            if row[0] == "ceiling"]
+    assert rows, "the smoke test said nothing at all about the ceiling"
+
+
 def test_the_smoke_test_says_so_when_there_is_no_sandbox(monkeypatch):
     """A visible skip, not a check that quietly did not run.
 
@@ -688,4 +709,121 @@ def test_the_smoke_test_says_so_when_there_is_no_sandbox(monkeypatch):
     assert rows, "the smoke test said nothing at all about the sandbox"
     assert rows[0][1] == smoke.SKIP, (
         f"the sandbox row says {rows[0][1]}, not SKIP: {rows[0][2]}")
+
+
+class _Runner:
+    """A fake for the commands the ceiling check runs.
+
+    Three questions, three answers: is the owner enabled, does it run
+    before the daemon, is the workspace a mount point.
+    """
+
+    def __init__(self, enabled=True, ordered=True, mounted=True):
+        self.enabled = enabled
+        self.ordered = ordered
+        self.mounted = mounted
+        self.calls = []
+
+    def __call__(self, args):
+        self.calls.append(args)
+        if args[:2] == ["systemctl", "is-enabled"]:
+            return (0, "enabled\n") if self.enabled else (1, "disabled\n")
+        if args[:2] == ["systemctl", "cat"]:
+            text = ("[Unit]\nBefore=docker.service\n" if self.ordered
+                    else "[Unit]\nAfter=docker.service\n")
+            return (0, text)
+        if args[0] == "findmnt":
+            return (0, "/dev/loop23\n") if self.mounted else (1, "")
+        return (1, "")
+
+
+def _sandbox_env_file(tmp_path, body=None):
+    """The sandbox stack's own environment file, as the host carries it."""
+    if body is None:
+        body = ("AGENT_WORKSPACE_PATH=/opt/telegrambot/sandbox-workspace\n"
+                "AGENT_WORKSPACE_UNIT=owbs-workspace-telegrambot.service\n")
+    path = tmp_path / ".env.sandbox"
+    path.write_text(body, encoding="utf-8")
+    return str(path)
+
+
+def test_the_owner_is_named_after_the_workspace_path():
+    """The stack names its unit after the path it owns.
+
+    Two deployments on one host get two units, and neither can take the
+    other's away (the stack's own history, 2026-12-05). The deploy has
+    to be able to name the owner even when the stack's installer has
+    not written the name into the environment file yet.
+    """
+    assert smoke.workspace_owner_name(
+        "/opt/telegrambot/sandbox-workspace"
+    ) == "owbs-workspace-telegrambot.service"
+    assert smoke.workspace_owner_name(
+        "/opt/openwebui/sandbox-workspace"
+    ) == "owbs-workspace-openwebui.service"
+
+
+def test_the_ceiling_passes_when_the_owner_is_enabled_and_the_workspace_is_mounted(
+        tmp_path):
+    """The good case: an owner, before the daemon, and a real mount."""
+    report = smoke.Report()
+    runner = _Runner()
+    smoke.check_ceiling(report, _sandbox_env_file(tmp_path), run=runner)
+    rows = [row for row in report.rows if row[0] == "ceiling"]
+    assert rows, "the check said nothing at all"
+    assert rows[0][1] == smoke.PASS, f"the ceiling row says {rows[0][1]}: {rows[0][2]}"
+    assert "owbs-workspace-telegrambot.service" in rows[0][2]
+
+
+def test_a_ceiling_without_an_enabled_owner_fails(tmp_path):
+    """A unit that is not enabled loses the ceiling at the next boot."""
+    report = smoke.Report()
+    smoke.check_ceiling(report, _sandbox_env_file(tmp_path),
+                        run=_Runner(enabled=False))
+    rows = [row for row in report.rows if row[0] == "ceiling"]
+    assert rows and rows[0][1] == smoke.FAIL, (
+        f"the ceiling row says {rows[0][1] if rows else 'nothing'}")
+
+
+def test_an_owner_that_does_not_run_before_the_daemon_fails(tmp_path):
+    """The owner has to mount the ceiling BEFORE the daemon.
+
+    Without the ordering the daemon brings the containers up against a
+    plain directory, and the bind captures it for good.
+    """
+    report = smoke.Report()
+    smoke.check_ceiling(report, _sandbox_env_file(tmp_path),
+                        run=_Runner(ordered=False))
+    rows = [row for row in report.rows if row[0] == "ceiling"]
+    assert rows and rows[0][1] == smoke.FAIL, (
+        f"the ceiling row says {rows[0][1] if rows else 'nothing'}")
+
+
+def test_a_workspace_that_is_not_a_mount_point_fails(tmp_path):
+    """A promise is not a fact: the path has to be a mount point."""
+    report = smoke.Report()
+    smoke.check_ceiling(report, _sandbox_env_file(tmp_path),
+                        run=_Runner(mounted=False))
+    rows = [row for row in report.rows if row[0] == "ceiling"]
+    assert rows and rows[0][1] == smoke.FAIL, (
+        f"the ceiling row says {rows[0][1] if rows else 'nothing'}")
+
+
+def test_a_host_without_a_sandbox_stack_has_no_ceiling_to_check(tmp_path):
+    """A visible skip: this host has no sandbox stack at all."""
+    report = smoke.Report()
+    smoke.check_ceiling(report, str(tmp_path / "nope.env"), run=_Runner())
+    rows = [row for row in report.rows if row[0] == "ceiling"]
+    assert rows, "the check said nothing at all"
+    assert rows[0][1] == smoke.SKIP, (
+        f"the ceiling row says {rows[0][1]}, not SKIP: {rows[0][2]}")
+
+
+def test_the_ceiling_check_never_prints_a_token(tmp_path, capsys):
+    """The token is the sandbox's business, and it is never printed."""
+    report = smoke.Report()
+    smoke.check_ceiling(report, _sandbox_env_file(tmp_path), run=_Runner())
+    printed = capsys.readouterr().out
+    for secret in ("AGENT_STACK_TOKEN", "AGENT_INBOUND_TOKEN"):
+        assert secret not in printed
 

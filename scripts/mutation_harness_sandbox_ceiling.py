@@ -2,12 +2,12 @@
 """Mutation harness for the sandbox's workspace ceiling (2026-12-06).
 
 The incident: the operator wrote that the bot had lost its sandbox, and
-every command -- a bare `true` included -- came back with
-`ConnectError('[Errno -3] Temporary failure in name resolution')`. The
+every command -- a bare 'true' included -- came back with
+'ConnectError('[Errno -3] Temporary failure in name resolution')'. The
 chat was alive, the engine was alive, and only the shell was gone.
 
 The side-car's own container said why, and it had been saying it for
-hours: `tb-sandbox-agent` in `Restarting (2)`, 262 restarts, exit 2, and
+hours: 'tb-sandbox-agent' in 'Restarting (2)', 262 restarts, exit 2, and
 the agent's log:
 
     workspace ceiling: the workspace /workspace is a filesystem of
@@ -20,21 +20,28 @@ and refused to serve -- the v2.21.0 guard doing its job. Nothing in the
 bot said so, because the bot's own check looked at the bot's container,
 and the bot's container was perfectly healthy.
 
-So the rule this wave added has two halves, and the harness holds both
-to the tripwires:
+The rule this wave holds has three halves, and the harness holds all
+three to the tripwires:
 
-  * the ceiling has an owner: a unit that mounts it BEFORE the daemon
-    brings the containers up (`Before=docker.service`,
-    `PartOf=docker.service`, enabled), with a `[Unit]` section -- a unit
-    without one loses its ordering SILENTLY, and that is not a
-    hypothesis: the first version of this unit on this very host had no
-    `[Unit]` section, systemd said "Assignment outside of section.
-    Ignoring." once, and started the unit anyway;
-  * the deploy asks the SHELL, not the container: the same URL, the same
-    bearer token, the same `/bash` the bot posts, and PASS only on exit 0
+  * ONE MOUNT, ONE OWNER. The sandbox STACK installs the unit that owns
+    the workspace's ceiling: the unit's name comes from the workspace's
+    path, the unit reads the path and the size from the stack's own
+    environment file, and the stack's deploy refuses to come up without
+    that file. This repository therefore ships no unit of its own -- it
+    hands the work to the stack and retires any OTHER unit that claims
+    the same mount. The stack's own history says why: the unit was
+    installed BY HAND, under ONE name, for TWO deployments that share
+    one host, and the second installation took the first one's unit away
+    (2026-12-05);
+  * THE DEPLOY ASKS THE SHELL, not the container. The same URL, the same
+    bearer token, the same /bash the bot posts, and PASS only on exit 0
     and the marker -- a host with no sandbox says SKIP, a visible skip,
     never a quiet pass;
-  * and the token is never printed -- not in the output, not in the
+  * THE DEPLOY ASKS WHO OWNS THE CEILING. An owner that is not enabled,
+    or does not run before the daemon, or a workspace that is not a
+    mount point: each of those is the silent failure this wave is about,
+    and the deploy is the one place that can see it;
+  * AND THE TOKEN IS NEVER PRINTED -- not in the output, not in the
     report.
 
 **Group A -- the behaviour.** Each mutation puts one of those defects
@@ -88,7 +95,6 @@ TARGETS = [
 SUITE_TIMEOUT = 120
 
 SMOKE = ROOT / "scripts" / "smoke_test.py"
-UNIT = ROOT / "scripts" / "telegrambot-sandbox-workspace.service"
 INSTALLER = ROOT / "scripts" / "install_sandbox_workspace_unit.sh"
 TEST_SMOKE = ROOT / "tests" / "test_smoke_test_script.py"
 TEST_UNIT = ROOT / "tests" / "test_sandbox_workspace_unit.py"
@@ -104,61 +110,100 @@ MUTATIONS = [
     ("the smoke test never asks the shell", "CAUGHT", [
         (SMOKE,
          "    if sandbox_url and sandbox_token:\n"
-         "        check_sandbox\(report, sandbox_url, sandbox_token\)\n",
+         "        check_sandbox\\(report, sandbox_url, sandbox_token\\)\n",
          "    if False:\n"
          "        check_sandbox(report, sandbox_url, sandbox_token)\n", 1),
     ]),
     ("a shell that is not answering passes", "CAUGHT", [
         (SMOKE,
          "    except Exception as exc:  # network, DNS, TLS -- all the same here\n"
-         "        report\.add\(\"sandbox\", FAIL,\n",
+         "        report\\.add\\(\"sandbox\", FAIL,\n",
          "    except Exception as exc:  # network, DNS, TLS -- all the same here\n"
          "        report.add(\"sandbox\", PASS,\n", 1),
     ]),
     ("a command that failed passes", "CAUGHT", [
         (SMOKE,
-         '    if body\.get\("exit_code"\) != 0:\n',
+         '    if body\\.get\\("exit_code"\\) != 0:\n',
          "    if False:\n", 1),
     ]),
     ("a command that said nothing passes", "CAUGHT", [
         (SMOKE,
-         '    if SANDBOX_MARKER not in str\(body\.get\("stdout"\) or ""\):\n',
+         '    if SANDBOX_MARKER not in str\\(body\\.get\\("stdout"\\) or ""\\):\n',
          "    if False:\n", 1),
     ]),
     ("the token is printed", "CAUGHT", [
         (SMOKE,
-         'f"the side-car is not answering: \{type\(exc\).__name__\}: \{exc\}"\)',
+         'f"the side-car is not answering: \\{type\\(exc\\).__name__\\}: \\{exc\\}\\"\\)',
          'f"the side-car is not answering: {type(exc).__name__}: {exc} {token}")', 1),
     ]),
     ("the compose file's address is never read", "CAUGHT", [
         (SMOKE,
          "    if not url and compose_file:\n"
-         "        url = compose_default_url\(compose_file\)\n",
+         "        url = compose_default_url\\(compose_file\\)\n",
          "    if False and compose_file:\n"
          "        url = compose_default_url(compose_file)\n", 1),
     ]),
-    ("the unit loses its ordering", "CAUGHT", [
-        (UNIT, "Before=docker\.service\n", "", 1),
+    ("the deploy never asks who owns the ceiling", "CAUGHT", [
+        (SMOKE,
+         "    check_ceiling\\(report, args\\.sandbox_env_file\\)\n",
+         "    pass  # the ceiling is not asked about\n", 1),
     ]),
-    ("the unit has no [Unit] section", "CAUGHT", [
-        (UNIT, "^\[Unit\]\n", "", 1),
+    ("a ceiling without an enabled owner passes", "CAUGHT", [
+        (SMOKE,
+         '    code, _out = run\\(\\["systemctl", "is-enabled", owner\\]\\)\n'
+         '    if code != 0:\n',
+         '    code, _out = run(["systemctl", "is-enabled", owner])\n'
+         '    if False:\n', 1),
     ]),
-    ("the unit is not wanted at boot", "CAUGHT", [
-        (UNIT, "WantedBy=multi-user\.target\n", "WantedBy=graphical.target\n", 1),
+    ("an owner that does not run before the daemon passes", "CAUGHT", [
+        (SMOKE,
+         '    if "Before=docker\\.service" not in unit_text:\n',
+         "    if False:\n", 1),
     ]),
-    ("the unit mounts a path the stack does not bind", "CAUGHT", [
-        (UNIT, "/opt/telegrambot/sandbox-workspace",
-         "/opt/telegrambot/other-workspace", 2),
+    ("a workspace that is not a mount point passes", "CAUGHT", [
+        (SMOKE,
+         "    if code != 0 or not source:\n",
+         "    if False:\n", 1),
     ]),
-    ("the installer does not mount the ceiling", "CAUGHT", [
+    ("the installer does not hand the ceiling to the stack", "CAUGHT", [
         (INSTALLER,
-         r'bash "[$]SANDBOX/tools/setup-workspace[.]sh"[^\n]*\n'
-         r'    [|][|] fail "the ceiling could not be mounted"\n',
-         ":\n", 1),
+         r'bash "\$SANDBOX/tools/install-workspace-unit\.sh" '
+         r'"\$SANDBOX" "\$ENV_FILE" "\$WORKSPACE_PATH"',
+         "true", 1),
     ]),
-    ("the installer does not enable the unit", "CAUGHT", [
+    ("the handover does not carry the environment file", "CAUGHT", [
         (INSTALLER,
-         'systemctl enable "\$UNIT" \|\| fail "the unit could not be enabled"\n',
+         r'bash "\$SANDBOX/tools/install-workspace-unit\.sh" '
+         r'"\$SANDBOX" "\$ENV_FILE" "\$WORKSPACE_PATH"',
+         'bash "$SANDBOX/tools/install-workspace-unit.sh" '
+         '"$SANDBOX" "" "$WORKSPACE_PATH"', 1),
+    ]),
+    ("the installer writes a unit of its own", "CAUGHT", [
+        (INSTALLER,
+         "echo \"\\[workspace\\] handing the ceiling to the stack's own installer\"\n",
+         "echo \"[workspace] handing the ceiling to the stack's own installer\"\n"
+         "cp \"$HERE/legacy.service\" /etc/systemd/system/legacy.service\n", 1),
+    ]),
+    ("the installer does not retire a second owner", "CAUGHT", [
+        (INSTALLER,
+         "    systemctl disable --now \"\\$name\" >/dev/null 2>&1 \\|\\| true\n",
+         "", 1),
+    ]),
+    ("the installer does not check that the ceiling is a fact", "CAUGHT", [
+        (INSTALLER,
+         "SOURCE=\\$\\(findmnt -n -o SOURCE --mountpoint \"\\$WORKSPACE_PATH\" "
+         "2>/dev/null \\| head -1\\)\n"
+         "\\[ -n \"\\$SOURCE\" \\] \\|\\| fail "
+         "\"\$WORKSPACE_PATH is not a mount point -- the ceiling is a "
+         "promise, not a fact\"\n",
+         "", 1),
+    ]),
+    ("the installer does not check that the owner is enabled", "CAUGHT", [
+        (INSTALLER,
+         "systemctl is-enabled \"\\$OWNER\" >/dev/null 2>&1 \\\\\n"
+         "    \\|\\| fail \"the owner of the ceiling \\(\\$OWNER\\) is not "
+         "enabled -- a reboot would bring the stack up against a plain "
+         "directory\"\n",
          "", 1),
     ]),
 
@@ -166,81 +211,107 @@ MUTATIONS = [
     ("the tripwire is gone, and a shell that is not answering passes",
      "SURVIVED", [
         (TEST_SMOKE,
-         "(?m)^def test_a_dead_sandbox_fails\(monkeypatch\):\n",
+         "(?m)^def test_a_dead_sandbox_fails\\(monkeypatch\):\n",
          "def test_a_dead_sandbox_fails(monkeypatch):\n    return\n", 1),
         (SMOKE,
          "    except Exception as exc:  # network, DNS, TLS -- all the same here\n"
-         "        report\.add\(\"sandbox\", FAIL,\n",
+         "        report\\.add\\(\"sandbox\", FAIL,\n",
          "    except Exception as exc:  # network, DNS, TLS -- all the same here\n"
          "        report.add(\"sandbox\", PASS,\n", 1),
-    ]),
-    ("the tripwire is gone, and a command that failed passes", "SURVIVED", [
-        (TEST_SMOKE,
-         "(?m)^def test_a_sandbox_whose_command_failed_fails\(monkeypatch\):\n",
-         "def test_a_sandbox_whose_command_failed_fails(monkeypatch):\n    return\n", 1),
-        (SMOKE,
-         '    if body\.get\("exit_code"\) != 0:\n',
-         "    if False:\n", 1),
-    ]),
-    ("the tripwire is gone, and the token is printed", "SURVIVED", [
-        (TEST_SMOKE,
-         "(?m)^def test_the_sandbox_check_never_prints_the_token"
-         "\(monkeypatch, capsys\):\n",
-         "def test_the_sandbox_check_never_prints_the_token(monkeypatch, capsys):\n"
-         "    return\n", 1),
-        (SMOKE,
-         'f"the side-car is not answering: \{type\(exc\).__name__\}: \{exc\}"\)',
-         'f"the side-car is not answering: {type(exc).__name__}: {exc} {token}")', 1),
-    ]),
-    ("the tripwire is gone, and the smoke test never asks the shell",
-     "SURVIVED", [
-        (TEST_SMOKE,
-         "(?m)^def test_the_smoke_test_asks_the_sandbox_when_it_is_configured"
-         "\(monkeypatch\):\n",
-         "def test_the_smoke_test_asks_the_sandbox_when_it_is_configured(monkeypatch):\n"
-         "    return\n", 1),
-        (SMOKE,
-         "    if sandbox_url and sandbox_token:\n"
-         "        check_sandbox\(report, sandbox_url, sandbox_token\)\n",
-         "    if False:\n"
-         "        check_sandbox(report, sandbox_url, sandbox_token)\n", 1),
-    ]),
-    ("the tripwire is gone, and the installer does not mount the ceiling",
-     "SURVIVED", [
-        (TEST_UNIT,
-         "(?m)^def test_the_installer_mounts_the_ceiling_before_it_starts_the_unit\(\):\n",
-         "def test_the_installer_mounts_the_ceiling_before_it_starts_the_unit():\n"
-         "    return\n", 1),
-        (INSTALLER,
-         r'bash "[$]SANDBOX/tools/setup-workspace[.]sh"[^\n]*\n'
-         r'    [|][|] fail "the ceiling could not be mounted"\n',
-         ":\n", 1),
     ]),
     ("the tripwire is gone, and the compose file's address is never read",
      "SURVIVED", [
         (TEST_SMOKE,
-         "(?m)^def test_the_address_comes_from_the_compose_file_when_the_env_has_none\(\n"
-         "        tmp_path\):\n",
+         "(?m)^def test_the_address_comes_from_the_compose_file_when_the_env_has_none\\(\n"
+         "        tmp_path\\):\n",
          "def test_the_address_comes_from_the_compose_file_when_the_env_has_none(\n"
          "        tmp_path):\n"
          "    return\n", 1),
         (SMOKE,
          "    if not url and compose_file:\n"
-         "        url = compose_default_url\(compose_file\)\n",
+         "        url = compose_default_url\\(compose_file\\)\n",
          "    if False and compose_file:\n"
          "        url = compose_default_url(compose_file)\n", 1),
     ]),
-    ("the tripwire is gone, and the unit loses its ordering", "SURVIVED", [
-        (TEST_UNIT,
-         "(?m)^def test_the_unit_runs_before_the_daemon\(\):\n",
-         "def test_the_unit_runs_before_the_daemon():\n    return\n", 1),
-        (UNIT, "Before=docker\.service\n", "", 1),
+    ("the tripwire is gone, and the token is printed", "SURVIVED", [
+        (TEST_SMOKE,
+         "(?m)^def test_the_sandbox_check_never_prints_the_token"
+         "\\(monkeypatch, capsys\\):\n",
+         "def test_the_sandbox_check_never_prints_the_token(monkeypatch, capsys):\n"
+         "    return\n", 1),
+        (SMOKE,
+         'f"the side-car is not answering: \\{type\\(exc\\).__name__\\}: \\{exc\\}\\"\\)',
+         'f"the side-car is not answering: {type(exc).__name__}: {exc} {token}")', 1),
     ]),
-    ("the tripwire is gone, and the unit has no [Unit] section", "SURVIVED", [
+    ("the tripwire is gone, and the deploy never asks who owns the ceiling",
+     "SURVIVED", [
+        (TEST_SMOKE,
+         "(?m)^def test_the_smoke_test_asks_who_owns_the_ceiling\\(monkeypatch\\):\n",
+         "def test_the_smoke_test_asks_who_owns_the_ceiling(monkeypatch):\n"
+         "    return\n", 1),
+        (SMOKE,
+         "    check_ceiling\\(report, args\\.sandbox_env_file\\)\n",
+         "    pass  # the ceiling is not asked about\n", 1),
+    ]),
+    ("the tripwire is gone, and a ceiling without an enabled owner passes",
+     "SURVIVED", [
+        (TEST_SMOKE,
+         "(?m)^def test_a_ceiling_without_an_enabled_owner_fails\\(tmp_path\\):\n",
+         "def test_a_ceiling_without_an_enabled_owner_fails(tmp_path):\n"
+         "    return\n", 1),
+        (SMOKE,
+         '    code, _out = run\\(\\["systemctl", "is-enabled", owner\\]\\)\n'
+         '    if code != 0:\n',
+         '    code, _out = run(["systemctl", "is-enabled", owner])\n'
+         '    if False:\n', 1),
+    ]),
+    ("the tripwire is gone, and an owner that does not run before the daemon "
+     "passes", "SURVIVED", [
+        (TEST_SMOKE,
+         "(?m)^def test_an_owner_that_does_not_run_before_the_daemon_fails"
+         "\\(tmp_path\\):\n",
+         "def test_an_owner_that_does_not_run_before_the_daemon_fails(tmp_path):\n"
+         "    return\n", 1),
+        (SMOKE,
+         '    if "Before=docker\\.service" not in unit_text:\n',
+         "    if False:\n", 1),
+    ]),
+    ("the tripwire is gone, and the installer does not hand the ceiling to "
+     "the stack", "SURVIVED", [
         (TEST_UNIT,
-         "(?m)^def test_the_unit_has_a_unit_section\(\):\n",
-         "def test_the_unit_has_a_unit_section():\n    return\n", 1),
-        (UNIT, "^\[Unit\]\n", "", 1),
+         "(?m)^def test_the_installer_hands_the_ceiling_to_the_stacks_own_installer"
+         "\\(\\):\n",
+         "def test_the_installer_hands_the_ceiling_to_the_stacks_own_installer():\n"
+         "    return\n", 1),
+        (INSTALLER,
+         r'bash "\$SANDBOX/tools/install-workspace-unit\.sh" '
+         r'"\$SANDBOX" "\$ENV_FILE" "\$WORKSPACE_PATH"',
+         "true", 1),
+    ]),
+    ("the tripwire is gone, and the installer writes a unit of its own",
+     "SURVIVED", [
+        (TEST_UNIT,
+         "(?m)^def test_the_repository_ships_no_second_owner_of_the_mount\\(\\):\n",
+         "def test_the_repository_ships_no_second_owner_of_the_mount():\n"
+         "    return\n", 1),
+        (INSTALLER,
+         'echo "\[workspace\] handing the ceiling to the stack\'s own installer"\n',
+         'echo "[workspace] handing the ceiling to the stack\'s own installer"\n'
+         'cp "\$HERE/legacy.service" /etc/systemd/system/legacy.service\n', 1),
+    ]),
+    ("the tripwire is gone, and the installer does not check that the ceiling "
+     "is a fact", "SURVIVED", [
+        (TEST_UNIT,
+         "(?m)^def test_the_installer_checks_that_the_ceiling_is_a_fact\\(\\):\n",
+         "def test_the_installer_checks_that_the_ceiling_is_a_fact():\n"
+         "    return\n", 1),
+        (INSTALLER,
+         "SOURCE=\\$\\(findmnt -n -o SOURCE --mountpoint \"\\$WORKSPACE_PATH\" "
+         "2>/dev/null \\| head -1\\)\n"
+         "\\[ -n \"\\$SOURCE\" \\] \\|\\| fail "
+         "\"\$WORKSPACE_PATH is not a mount point -- the ceiling is a "
+         "promise, not a fact\"\n",
+         "", 1),
     ]),
 ]
 

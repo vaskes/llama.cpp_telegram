@@ -50,7 +50,9 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 import urllib.error
@@ -282,6 +284,16 @@ DEFAULT_COMPOSE_FILE = "/opt/telegrambot/bot/app/docker-compose.production.yml"
 #: `AGENT_STACK_URL=${AGENT_STACK_URL:-http://127.0.0.1:8090}`
 COMPOSE_URL = re.compile(r"AGENT_STACK_URL=\$\{AGENT_STACK_URL:-([^}]+)\}")
 
+#: Where the sandbox stack's own environment file lives on the host. It
+#: is the deployment's own knob file: it says where the workspace is,
+#: how big it is, and which unit mounts it at boot. The bot's .env is
+#: the BOT's file; this one belongs to the stack the bot talks to.
+DEFAULT_SANDBOX_ENV_FILE = "/opt/telegrambot/.env.sandbox"
+
+#: Where the bot's sandbox workspace lives when the environment file
+#: says nothing about it.
+DEFAULT_WORKSPACE_PATH = "/opt/telegrambot/sandbox-workspace"
+
 
 def read_env_file(path: str) -> dict:
     """KEY=VALUE pairs from a .env file, without executing anything."""
@@ -393,6 +405,95 @@ def check_sandbox(report: Report, url: str, token: str,
         return
     report.add("sandbox", PASS,
                f"the shell answered: exit 0, {body.get('duration_ms')} ms")
+
+
+def workspace_owner_name(workspace_path: str) -> str:
+    """The unit that owns a workspace, named after the workspace's path.
+
+    The sandbox stack names its unit after the path it owns, so two
+    deployments on one host get two units and neither can take the
+    other's away (the stack's own history, 2026-12-05). This is that
+    rule, mirrored: the deploy has to be able to name the owner even on
+    a host whose environment file the stack's installer has not written
+    yet.
+    """
+    base = workspace_path.rstrip("/")
+    if base.endswith("/sandbox-workspace"):
+        base = base[: -len("/sandbox-workspace")]
+    base = base.rsplit("/", 1)[-1]
+    slug = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
+    return f"owbs-workspace-{slug or 'workspace'}.service"
+
+
+def _run(args: list[str]) -> tuple[int, str]:
+    """Run a command, and give back its code and its output."""
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True,
+                              timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def check_ceiling(report: Report, env_file: str | None = None,
+                  run=None) -> None:
+    """The workspace's ceiling has an owner, and the owner is a fact.
+
+    The ceiling is a filesystem of a fixed size, mounted on the host and
+    bound into the container as a volume. The bind captures whatever is
+    at the mount point when the container is created, so the owner has
+    to mount it BEFORE the daemon brings the containers up -- and the
+    owner has to be ENABLED, or a reboot loses the ceiling and the
+    stack comes up against a plain directory on the host's disk.
+
+    Measured on the production host, 2026-12-05 and 2026-12-06: the
+    agent crash-looped 262 times against a 1.8 TB directory where a
+    4 GiB filesystem had been promised, and the bot said nothing -- the
+    chat kept working, only the shell was gone. The deploy is the one
+    place that can see the owner, so the deploy asks.
+    """
+    if run is None:
+        if shutil.which("systemctl") is None:
+            report.add("ceiling", SKIP, "this host has no systemd")
+            return
+        run = _run
+    path = env_file or DEFAULT_SANDBOX_ENV_FILE
+    if not os.path.exists(path):
+        report.add("ceiling", SKIP,
+                   f"no sandbox environment file at {path} -- this host "
+                   "has no sandbox stack to check")
+        return
+    values = read_env_file(path)
+    workspace = (values.get("AGENT_WORKSPACE_PATH")
+                 or DEFAULT_WORKSPACE_PATH)
+    owner = (values.get("AGENT_WORKSPACE_UNIT")
+             or workspace_owner_name(workspace))
+
+    code, _out = run(["systemctl", "is-enabled", owner])
+    if code != 0:
+        report.add("ceiling", FAIL,
+                   f"the ceiling of {workspace} has no enabled owner "
+                   f"({owner}) -- a reboot would bring the stack up "
+                   "against a plain directory")
+        return
+    code, unit_text = run(["systemctl", "cat", owner])
+    if "Before=docker.service" not in unit_text:
+        report.add("ceiling", FAIL,
+                   f"{owner} does not run before docker.service -- the "
+                   "daemon may bring the containers up against a plain "
+                   "directory")
+        return
+    code, source = run(["findmnt", "-n", "-o", "SOURCE", "--mountpoint",
+                         workspace])
+    source = (source or "").strip()
+    if code != 0 or not source:
+        report.add("ceiling", FAIL,
+                   f"{workspace} is not a mount point -- the ceiling is "
+                   "a promise, not a fact")
+        return
+    report.add("ceiling", PASS,
+               f"{owner} is enabled and runs before docker.service; "
+               f"{workspace} is on {source}")
 
 
 def check_roundtrip(report: Report, tester_token: str, chat_id: str,
@@ -610,6 +711,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="the deployment's compose file, where the "
                              "sandbox's address is stated when neither the "
                              "environment nor the .env says where it is")
+    parser.add_argument("--sandbox-env-file",
+                        default=DEFAULT_SANDBOX_ENV_FILE,
+                        help="the sandbox stack's own environment file, "
+                             "where the workspace's path and the unit that "
+                             "mounts it are named")
     args = parser.parse_args(argv)
 
     print("=" * 68)
@@ -663,6 +769,8 @@ def main(argv: list[str] | None = None) -> int:
                    "the sandbox is not configured here (no AGENT_STACK_URL "
                    "in the environment, the .env or the compose file, and no "
                    "AGENT_STACK_TOKEN)")
+
+    check_ceiling(report, args.sandbox_env_file)
 
     manual_items()
 
