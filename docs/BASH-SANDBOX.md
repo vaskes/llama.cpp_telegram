@@ -610,7 +610,7 @@ and nothing ever came in -- so a file that arrived in the chat could
 not reach the sandbox at all. The chat was a one-way street that ended
 at a refusal.
 
-The side-car's own route (v2.15.0, `9d93734`):
+The side-car's own route (v2.33.0, `b9588df2`):
 
 | Method | Path | What it does |
 |---|---|---|
@@ -690,6 +690,7 @@ limit that was never in question.
 | `b2174e8` (v2.13.0) | this branch | The model's read budget on the MCP door (`AGENT_MCP_MAX_READ_BYTES`, 1 MiB by default): a file over the budget is refused with a sentence that names the size and the limit, and the HTTP file door keeps its own limit. |
 | `72b0e3a` (v2.14.8) | this branch | The pin the production side-car runs: the fourth review of v2.14.7, whose findings were all about a check that looked like it was checking something. Every knob this bot quotes -- the exec range 5..3600, the MCP read budget, the memory limit, the process limit -- reads the same in v2.14.8 as in v2.14.0, so no claim moved with the pin; what moved is that the pin names the side-car that is actually deployed. |
 | `9d93734` (v2.15.0) | this branch | The pin this repository carries: the door takes files IN as well as out (`POST /files`), so a file that arrives in the chat can reach the sandbox instead of stopping at a refusal. It sits on top of the peer's v2.14.11 (the token rule and the branch protection). **The deployment caught up on 2026-10-29**: the production side-car runs this very commit (`9d93734`, runtime version 2.15.0) and its proxy relays the upload, so the pin and the deployment name one tree. Nothing the bot quotes moved with the pin: the exec range is 5..3600 in both, the MCP read budget is 1 MiB in both, and the memory and process limits are the same in both. What moved is that the claim is checked against the pinned source. |
+| `b9588df2` (v2.33.0) | this branch | The pin this repository carries, and the commit the production side-car runs: the workspace's ceiling has a boot owner -- the unit that mounts it BEFORE the daemon brings the containers up, installed by the stack's own deploy (`tools/recreate.sh`), with the unit's name derived from the workspace's path, so two deployments on one host cannot take each other's owner away. The door takes files IN as well as out, and the exec range, the MCP read budget, the file policy and the transport ceiling are read out of this source by the contract's tripwires, so a number that moved moves with the claim. **The deployment caught up BEFORE the pin did**: production ran this very commit from 2026-12-06, while the repository still named v2.15.0 -- which is why the bot's claims described a side-car seventeen minor versions older than the one serving the requests. |
 
 The bot treats the sandbox as a black box: it sends JSON over
 HTTP and gets JSON back. As long as the wire format is

@@ -34,7 +34,7 @@ bytes land in a file there.
 
 The bot's claim about the side-car moves with the side-car, and the
 tripwire checks it against the pinned source -- which is why the pin
-and this number cannot drift apart: the pin is v2.15.0, and v2.13.0
+and this number cannot drift apart: the pin is v2.33.0, and v2.13.0
 is where the budget exists.
 
 THE DOOR TAKES FILES IN AS WELL AS OUT (v2.15.0, 2026-10-29)
@@ -123,20 +123,24 @@ SANDBOX_REPO = "vaskes/OpenWebUI-bash-sandbox"
 # tree and to the version the submodule's own source declares: a bump of
 # one without the others is a red test, not a quiet drift.
 #
-# v2.15.0 (2026-10-29) is the version this repository pins: the door
+# v2.33.0 (2026-12-05) is the version this repository pins: the door
 # takes files IN as well as out (POST /files), so a file that arrives
-# in the chat can reach the sandbox instead of stopping at a refusal.
-# It sits on top of v2.14.11 -- the peer's releases, which closed the
-# token rule and the branch protection -- and every claim below was
-# re-read against this source.
+# in the chat can reach the sandbox instead of stopping at a refusal,
+# and the workspace's ceiling has a boot owner -- the unit that mounts
+# it before the daemon brings the containers up.
 #
-# The deployment caught up on 2026-10-29: the production side-car runs
-# v2.15.0 (commit 9d93734) and its proxy relays the upload half of the
-# door. The pin names the tag, the tree's gitlink names the commit
-# behind it, and the tripwire checks the pin against the source the
-# submodule is checked out from -- so the claim cannot drift away from
-# the tree it describes.
-SANDBOX_PINNED_VERSION = "2.15.0"
+# The deployment caught up before the pin did: the production side-car
+# runs this very commit (b9588df2, tagged v2.33.0), and its proxy
+# relays the upload half of the door. The pin names the tag, the tree's
+# gitlink names the commit behind it, and the tripwire checks the pin
+# against the source the submodule is checked out from -- so the claim
+# cannot drift away from the tree it describes.
+#
+# What moved with the pin, and what did not: the exec range, the MCP
+# read budget, the file policy and the transport ceiling are read out
+# of the pinned source by the tripwires below, so a number that moved
+# here moves in the claim with it.
+SANDBOX_PINNED_VERSION = "2.33.0"
 
 
 # === the upload door's two ceilings ===
@@ -287,7 +291,7 @@ PROXY_WAIT_GRACE_SECONDS = 15
 MCP_MAX_READ_BYTES = 1024 * 1024
 
 #: The side-car's own name for the tool that reads a file out of the
-#: workspace. Measured on the deployed side-car v2.15.0 (and on every
+#: workspace. Measured on the deployed side-car v2.33.0 (and on every
 #: version since v2.12.1): `tools/list` offers `bash`, `read_file`,
 #: `file_info` and `delete_file` -- the same list config.py names. The
 #: bot shows the tool to the model as `<server>_read_file`, and that is
