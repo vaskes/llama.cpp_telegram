@@ -65,11 +65,21 @@ def test_seconds_until_next_is_in_the_future_always():
 
 def test_seconds_until_next_respects_exact_boundary():
     """At exactly 05:00:00 the next occurrence is tomorrow, not zero seconds
-    away — otherwise the loop fires and immediately re-fires."""
-    from reanchor import seconds_until_next
-    lt = time.localtime()
-    today_midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 5, 0, 0, 0, 0, -1))
-    delta = seconds_until_next(5, 0, now=today_midnight)
+    away — otherwise the loop fires and immediately re-fires.
+
+    The boundary is built in the ANCHOR zone (_anchor_timezone: BOT_REANCHOR_TZ,
+    then TZ, then UTC), not in the system zone. The old shape used
+    time.mktime, which is the system local zone: on a host whose system zone
+    is not the anchor zone the two disagreed by the UTC offset and the
+    "exact boundary" sat hours away from the boundary (measured on the MSK
+    production host with TZ unset: delta 10800, not 86400).
+    """
+    import datetime as _dt
+    from reanchor import seconds_until_next, _anchor_timezone
+    tz = _anchor_timezone()
+    boundary = _dt.datetime.combine(
+        _dt.datetime.now(tz).date(), _dt.time(5, 0), tzinfo=tz)
+    delta = seconds_until_next(5, 0, now=boundary.timestamp())
     assert delta > 23 * 3600, f"expected ~24h, got {delta}"
 
 
