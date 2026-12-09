@@ -30,6 +30,7 @@ answers it exactly: `true` in a shallow checkout, `false` in a full
 one. It is the same answer for a `--depth 1` clone and for a merge-ref
 checkout, and it needs no network and no assumptions about the server.
 """
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -173,7 +174,23 @@ def test_this_checkout_can_see_the_history_it_judges():
         "full history (`git fetch --unshallow`) before trusting them.")
 
 
+def _git_env() -> dict:
+    """The environment for the scratch-repository subprocesses.
+
+    The pre-commit hook is a child of `git commit`, and the commit
+    exports GIT_INDEX_FILE / GIT_DIR to the hook. Left in place they
+    steer every scratch-repo `git -C ...` into the REAL repository: the
+    shallow control measures the wrong checkout, and the check that
+    exists to prove the gate can fail reports a failure of its own
+    (measured on the production host inside a real commit, 2026-12-09).
+    Scrubbing the GIT_* prefix makes the control answer the question
+    it asks.
+    """
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def test_the_detector_can_see_a_shallow_repository():
+
     """Control: the check above must be able to fail.
 
     The same question, asked of a repository that IS shallow: a
@@ -186,25 +203,30 @@ def test_the_detector_can_see_a_shallow_repository():
         shallow = Path(tmp) / "shallow"
         proc = subprocess.run(
             ["git", "init", "-q", "--initial-branch=main", str(shallow)],
-            capture_output=True, text=True, timeout=60)
+            capture_output=True, text=True, timeout=60,
+            env=_git_env())
         assert proc.returncode == 0, (
             f"could not create a scratch repository: {proc.stderr.strip()}")
         (shallow / "file.txt").write_text("x\n", encoding="utf-8")
         subprocess.run(["git", "-C", str(shallow), "add", "file.txt"],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60,
+                       env=_git_env())
         subprocess.run(
             ["git", "-C", str(shallow), "-c", "user.email=t@example.com",
              "-c", "user.name=t", "commit", "-q", "-m", "one"],
-            capture_output=True, text=True, timeout=60)
+            capture_output=True, text=True, timeout=60,
+            env=_git_env())
         # Turn it into a shallow repository the way a server does it.
         (shallow / ".git" / "shallow").write_text(
             subprocess.run(
                 ["git", "-C", str(shallow), "rev-parse", "HEAD"],
-                capture_output=True, text=True, timeout=60
+                capture_output=True, text=True, timeout=60,
+                env=_git_env()
             ).stdout.strip() + "\n", encoding="utf-8")
         out = subprocess.run(
             ["git", "-C", str(shallow), "rev-parse", "--is-shallow-repository"],
-            capture_output=True, text=True, timeout=60).stdout.strip()
+            capture_output=True, text=True, timeout=60,
+            env=_git_env()).stdout.strip()
     assert out == "true", (
         "the detector could not recognise a shallow repository, so the "
         "check that this checkout is not shallow cannot fail and proves "
