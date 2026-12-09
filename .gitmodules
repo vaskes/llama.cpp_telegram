@@ -1,6 +1,0 @@
-[submodule "sandbox"]
-	path = sandbox
-	url = https://github.com/vaskes/OpenWebUI-bash-sandbox.git
-[submodule "donsetch"]
-	path = donsetch
-	url = https://github.com/dondai44423/donsetch.git
