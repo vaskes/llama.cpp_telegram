@@ -125,7 +125,7 @@ via localhost:
   network_mode: host
   environment:
     LLAMA_URL=http://localhost:8080/v1
-    WHISPER_URL=http://localhost:8000
+    WHISPER_URL=http://localhost:8001
     DONSETCH_URL=http://localhost:8765/mcp
 
 This is the path of least surprise for development. It is
@@ -181,7 +181,7 @@ a target that is running. Fix by checking that:
 From the bot host (or any host on the same LAN):
 
   for name, host, port in [("llama", "<llama-host-lan-ip>", 8080),
-                            ("whisper", "<whisper-host-lan-ip>", 8000),
+                            ("whisper", "<whisper-host-lan-ip>", 8001),
                             ("donsetch", "<donsetch-host-lan-ip>", 8765),
                             ("sandbox", "<sandbox-host-lan-ip>", 8090)]:
       if timeout 3 bash -c "echo > /dev/tcp/$host/$port" 2>/dev/null; then
@@ -197,7 +197,7 @@ into a side-car container that does):
   docker exec telegram-bot python3 -c "
   import socket
   for name, host, port in [("llama","<llama-host-lan-ip>",8080),
-                            ("whisper","<whisper-host-lan-ip>",8000),
+                            ("whisper","<whisper-host-lan-ip>",8001),
                             ("donsetch","<donsetch-host-lan-ip>",8765),
                             ("sandbox","<sandbox-host-lan-ip>",8090)]:
       try:

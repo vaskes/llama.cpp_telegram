@@ -123,7 +123,7 @@ LLAMA_URL = os.environ.get("LLAMA_URL", "http://localhost:8080/v1")
 # The bot does NOT probe: it uses the active endpoint, and only a failure
 # makes it try the other. See telegram-bot/llm_endpoint.py.
 LLAMA_URL_FALLBACK = os.environ.get("LLAMA_URL_FALLBACK", "").strip()
-WHISPER_URL = os.environ.get("WHISPER_URL", "http://localhost:8000")
+WHISPER_URL = os.environ.get("WHISPER_URL", "http://localhost:8001")
 # v0.10.2: Whisper language hint. Empty = autodetect (recommended for multilingual users).
 # Default "ru" for backwards compat with the Russian-speaking LlmChatPlace group.
 WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "ru")

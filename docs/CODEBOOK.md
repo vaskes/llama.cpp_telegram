@@ -3068,7 +3068,7 @@ It would have fired if items 1, 3 and 5 had been closed when they were done.
 | `test_doc_section_pointers.py` | 4 | A pointer names a section that exists, and never a moving one |
 | `test_config_allowlist.py` | 5 | The allowlist parses ASCII digits, so an id written in another script does not authorise another user |
 | `test_submodule_pins.py` | 3 | The submodule pins are commits, not branches that move under the tree |
-| `test_whisper_compose.py` | 3 | The transcription API listens on loopback, on a pinned image, and names the model the server reads |
+| `test_whisper_compose.py` | 4 | The transcription API listens on loopback, on a pinned image, names the model the server reads, and keeps 8000 for the UE MCP plugin |
 | `test_requirements_lock.py` | 4 | The lock and the direct requirements agree, the image installs the lock, and the lock was resolved on the Python the image runs |
 | `test_workflow_permissions.py` | 3 | Every workflow says what it may do, and the sweep may only read |
 | `test_lint_workflow.py` | 6 | The lint job gates on the rules that catch code that would not run; the stylistic tail only reports; and the row that says what CI runs names every version the matrix runs |

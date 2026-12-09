@@ -417,7 +417,7 @@ print(f"[debug] {json.dumps(safe_body, ensure_ascii=False)[:300]}")
 ```python
 BOT_TOKEN = os.environ['BOT_TOKEN']  # required, no default
 LLAMA_URL = os.environ.get('LLAMA_URL', 'http://localhost:8080/v1')
-WHISPER_URL = os.environ.get('WHISPER_URL', 'http://localhost:8000')
+WHISPER_URL = os.environ.get('WHISPER_URL', 'http://localhost:8001')
 API_KEY = os.environ.get('API_KEY', 'sk-no-key')  # convention
 MODEL = os.environ.get('MODEL', '').strip()
 if not MODEL:
@@ -430,7 +430,7 @@ if not MODEL:
 |--------------|------------------------|---------------------------------------------------------------------|
 | `BOT_TOKEN`  | (none, required)        | No token = no bot. Fail fast.                                       |
 | `LLAMA_URL`  | `http://localhost:8080/v1` | Standard llama-server port. `localhost`, not a private IP.         |
-| `WHISPER_URL`| `http://localhost:8000` | Standard faster-whisper-server port.                                |
+| `WHISPER_URL`| `http://localhost:8001` | The deployment's whisper port. The server's own default, 8000, is left to the UE MCP plugin's auto-start listener on the prod host. |
 | `API_KEY`    | `sk-no-key`             | Open-source convention. llama-server without `--api-key` accepts any non-empty bearer; this is a placeholder, not a real token. |
 | `MODEL`      | (empty → auto-discover) | If the user does not set it, the bot `GET`s `/v1/models` and uses the first `id`. Removes any hardcoded model name from the repo. |
 

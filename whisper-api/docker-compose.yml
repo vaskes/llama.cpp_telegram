@@ -20,6 +20,14 @@ services:
     # which runs on the same host and calls http://127.0.0.1:8000
     # (WHISPER_URL in the bot's .env) -- so UVICORN_HOST=127.0.0.1
     # keeps that call working and closes the host-wide door.
+    # 2026-12-09: the port moved 8000 -> 8001. The UE 5.9 MCP plugin
+    # auto-starts an HttpListener on 127.0.0.1:8000 inside the editor
+    # that runs on this host, and that bind has no port setting: with
+    # 8000 taken, the plugin fails to bind and the MCP server never
+    # comes up. The transcription API is the one that can move -- it
+    # has exactly one consumer (the bot) and a configurable port, so
+    # the API gives way and the bot's WHISPER_URL moved with it. Do
+    # not move this service back to 8000.
     network_mode: host
     environment:
       # The model the server actually loads. The variable name is
@@ -34,6 +42,6 @@ services:
       # load; the operator has not asked for that yet.
       - WHISPER__MODEL=Systran/faster-whisper-small
       - UVICORN_HOST=127.0.0.1
-      - UVICORN_PORT=8000
+      - UVICORN_PORT=8001
     volumes:
       - ./cache:/root/.cache

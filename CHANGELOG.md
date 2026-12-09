@@ -17,6 +17,13 @@ this file is the human-readable summary.
 
 **After `v0.44.6-stable`.** The next cycle starts here.
 
+- ops(whisper): the transcription API moved 8000 -> 8001 on the
+  production host. The UE 5.9 MCP plugin auto-starts an HttpListener
+  on 127.0.0.1:8000 with no port setting, and with 8000 taken the
+  plugin never binds. The bot's WHISPER_URL and the docs moved with
+  the API; `test_whisper_compose.py` pins 8001 so the port cannot
+  drift back silently.
+
 ## [v0.44.6-stable] — 2026-12-06 — The gate, the ledger, and a report that says when it did not look
 
 **What this release is, in one line:** the checks around the bot, not the

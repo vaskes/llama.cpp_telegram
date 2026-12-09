@@ -6,7 +6,9 @@ measuring the running container rather than by reading the file:
 1. **The bind.** The service runs on host network, so the process
    listened on 0.0.0.0:8000 -- every process on the host could reach
    the transcription API. The only consumer is the bot, on the same
-   host, at http://127.0.0.1:8000 (WHISPER_URL in the bot's .env), so
+   host, at the URL WHISPER_URL in the bot's .env names -- 8000 until
+   2026-12-09, when the port moved to 8001 for the UE MCP plugin (see
+   the port test below), so
    the bind is loopback-only now.
 
 2. **The image.** `latest-cpu` is a moving target: a rebuild a month
@@ -90,3 +92,20 @@ def test_the_model_variable_is_the_one_the_server_reads():
     assert "WHISPER_MODEL" not in env, (
         "the compose still sets WHISPER_MODEL, which the server never "
         f"reads: {env}")
+
+
+def test_the_port_gives_way_to_the_ue_mcp_listener():
+    """2026-12-09: 8000 belongs to the UE 5.9 MCP plugin, not to whisper.
+
+    The plugin auto-starts an HttpListener on 127.0.0.1:8000 inside the
+    editor on the production host and exposes no port setting; a whisper
+    on 8000 means the MCP server never binds. With UVICORN_PORT absent
+    the image default is 8000 too, so the setting must be present.
+    """
+    env = _environment()
+    port = env.get("UVICORN_PORT")
+    assert port == "8001", (
+        f"the compose sets UVICORN_PORT={port!r}; the transcription API "
+        f"must listen on 8001 -- 8000 is the UE MCP plugin's auto-start "
+        f"bind, and a missing UVICORN_PORT falls back to the image "
+        f"default 8000 and collides with it")

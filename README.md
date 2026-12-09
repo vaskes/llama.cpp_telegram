@@ -4,7 +4,7 @@
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/)
 [![Docker Compose: v2](https://img.shields.io/badge/Docker_Compose-v2-2496ED)](https://docs.docker.com/compose/)
 [![Release](https://img.shields.io/github/v/release/vaskes/llama.cpp_telegram?label=release)](../../releases)
-[![Tests: 3527](https://img.shields.io/badge/tests-3527-brightgreen)](tests/)
+[![Tests: 3528](https://img.shields.io/badge/tests-3528-brightgreen)](tests/)
 
 > ⚠️ **Active development discontinued. Project maintenance passed to Qwen-Flash-Next.**
 >
@@ -331,7 +331,7 @@ script with that tag. See
 - Passwordless `sudo` (for systemd)
 - Any llama.cpp-compatible server on port 8080 (or your value in `.env`)
 - Optional: an MCP server on port 8765
-  (for the web-search tools), Whisper on port 8000 (for voice messages)
+  (for the web-search tools), Whisper on port 8001 (for voice messages)
 
 ## Where to get llama-server
 
