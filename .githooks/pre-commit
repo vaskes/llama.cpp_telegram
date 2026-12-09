@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Pre-commit hook: run the unit tests that don't need a live sandbox.
+# Catches wave-3 / wave-4 class regressions before they reach CI.
+#
+# The two ignores that used to sit here -- tests/test_limits.py and
+# tests/test_selftest.py -- were added in wave 4 because those files
+# could not import the bot modules when pytest ran from the repo root
+# ("pre-existing PYTHONPATH issues in test_limits/test_selftest").
+# The cause is gone: pytest.ini carries `pythonpath = telegram-bot tests`
+# since the same wave removed the identical ignore from the CI job.
+# Leaving them out meant 59 test definitions never ran before a commit,
+# and the reason was a fact about the tree that nobody rechecked.
+#
+# tests/test_shell_integration.py stays ignored: it needs a live
+# side-car, and the hook is the "no live sandbox" run.
+#
+# THE REASON THIS FILE WAS REWRITTEN (2026-12-06). The old shape was
+#
+#     python3 -m pytest ... 2>&1 | tail -20 || { echo FAILED; exit 1; }
+#
+# With `set -e` and no pipefail, a pipeline reports the LAST command, and
+# the last command was `tail`, which succeeds even when pytest is not
+# installed at all. Observed on a real commit that same day:
+#
+#     >>> pre-commit: pytest (unit tests, no live sandbox)
+#     /usr/local/bin/python3: No module named pytest
+#     >>> pre-commit: OK
+#
+# A gate that prints OK when the check never ran is worse than no gate:
+# it says "nothing to see here" in the voice of a fact. So: the
+# interpreter is named and probed first, the suite's own exit status is
+# what decides, and the interpreter can be pointed at the environment
+# that actually has the test dependencies:
+#
+#     PRECOMMIT_PYTHON=/path/to/venv/bin/python git commit ...
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+PYTHON="${PRECOMMIT_PYTHON:-python3}"
+if ! command -v "$PYTHON" >/dev/null 2>&1; then
+    echo ">>> pre-commit: no interpreter named $PYTHON -- refusing to claim a green run."
+    exit 1
+fi
+if ! "$PYTHON" -c 'import pytest' >/dev/null 2>&1; then
+    echo ">>> pre-commit: $PYTHON cannot import pytest -- refusing to claim a green run."
+    echo '    point the hook at the environment that has the test dependencies:'
+    echo '    PRECOMMIT_PYTHON=/path/to/venv/bin/python git commit ...'
+    exit 1
+fi
+
+mkdir -p /tmp/pytest-precommit
+echo ">>> pre-commit: pytest (unit tests, no live sandbox) with $PYTHON"
+status=0
+CONVERSATIONS_DB="/tmp/pytest-precommit/db_$$.db" "$PYTHON" -m pytest \
+    tests/ \
+    --ignore=tests/test_shell_integration.py \
+    -q --tb=line 2>&1 | tail -20 || status=${PIPESTATUS[0]}
+
+if [ "$status" -ne 0 ]; then
+    echo ">>> pre-commit: pytest exited $status. Fix before commit."
+    exit 1
+fi
+echo '>>> pre-commit: OK'

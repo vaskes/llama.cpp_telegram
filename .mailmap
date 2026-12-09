@@ -1,0 +1,57 @@
+# Format:  <proper@email> <commit@email>
+#
+# BOTH addresses must be inside angle brackets. Verified against git 2.53
+# with `git check-mailmap` -- three of the forms the git docs appear to
+# allow are silently ignored, so this file is the combination that was
+# actually observed to rewrite an identity, not the one that looked right:
+#
+#   <proper@e> <commit@e>                      MATCHES
+#   <proper@e> commit@e                         ignored
+#   Proper <proper@e> commit@e                 ignored
+#   Proper <proper@e> CommitName <commit@e>     matches, but needs the
+#                                               commit's exact display name
+#
+# Names are preserved; only the address is redirected.
+
+# Claude Code appended a trailer to 21 commits:
+#
+#   Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+#
+# Claude Opus 4.8 wrote none of them. They were Mavis's commits, and the
+# trailer was a false attribution: it made the model a second contributor
+# on the repository page, with nothing behind it -- no key, no pull
+# request, no line of code.
+#
+# `.mailmap` could not fix it. Git honours this file for the AUTHOR
+# field, and GitHub honours it for the author field too, but neither
+# applies it to a `Co-Authored-By:` trailer -- that line is parsed as
+# written. The trailers had to leave the history instead: rewritten on
+# 2026-10-23 with filter-branch, with the old history kept as a bundle
+# on the operator's host (backups/pre-claude-trail-rewrite/).
+#
+# The line below is a backstop for the author field only: if a commit
+# ever carries that address as its author, it belongs to vaskes. The
+# trailers themselves are pinned by
+# tests/test_no_model_coauthor_trailers.py.
+<vaskes@kuduza.com> <noreply@anthropic.com>
+
+# 231 commits were recorded against kuduza.ai, a domain that does not exist.
+# Unroutable, and matching no account, so none of that work attributes
+# anywhere. KuduzaAiLab owns kuduza.com.
+<vaskes@kuduza.com> <mavis@kuduza.ai>
+<vaskes@kuduza.com> <mavis-agent@kuduza.ai>
+<vaskes@kuduza.com> <llamabot@kuduza.ai>
+<vaskes@kuduza.com> <mavis@kuduza.com>
+<vaskes@kuduza.com> <admin@kuduza.com>
+
+# vaskes@mail.ru, 36 commits: a personal address sitting in a public
+# repository. Operator asked for it gone.
+<vaskes@kuduza.com> <vaskes@mail.ru>
+
+# What this file does and does not do:
+#
+# It changes ATTRIBUTION. The addresses above still exist inside the commit
+# objects and are still shown by `git log` without --use-mailmap and by the
+# GitHub commit view. Removing them from history requires a filter-repo
+# rewrite, which changes the SHA of every descendant commit in a repository
+# that is currently serving production. Operator's call, not a default.
